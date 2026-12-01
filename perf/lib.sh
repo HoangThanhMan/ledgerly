@@ -40,12 +40,14 @@ window_since() {
   echo "$(( $(date +%s) - $1 ))s"
 }
 
-# Server-side metrics of one flash sale, as JSON, over the Prometheus range $1 (see window_since).
+# Server-side metrics of one flash sale, as JSON. Counts and latencies use the Prometheus range $1 (see window_since),
+# which runs until after the last export. CPU uses only the sale itself: the range $2 ending at the Unix time $3, so
+# the idle time after the sale does not lower the average.
 flash_sale_metrics() {
   local app='service_name="ledger-app"'
   echo "{"
-  echo "  \"ledger_cpu_avg\": $(prom "avg_over_time(process_cpu_usage{$app}[$1])"),"
-  echo "  \"ledger_cpu_max\": $(prom "max_over_time(process_cpu_usage{$app}[$1])"),"
+  echo "  \"ledger_cpu_avg\": $(PROM_TIME=$3 prom "avg_over_time(process_cpu_usage{$app}[$2])"),"
+  echo "  \"ledger_cpu_max\": $(PROM_TIME=$3 prom "max_over_time(process_cpu_usage{$app}[$2])"),"
   echo "  \"server_p99_ms\": $(prom "histogram_quantile(0.99, sum by (le) (rate(http_server_requests_milliseconds_bucket{$app,uri=\"/v1/orders\",method=\"POST\"}[$1])))"),"
   echo "  \"lock_wait_p99_ms\": $(prom "histogram_quantile(0.99, sum by (le) (rate(ledgerly_posting_lock_wait_milliseconds_bucket{$app}[$1])))"),"
   echo "  \"hikari_pending_max\": $(prom "max_over_time(hikaricp_connections_pending{$app}[$1])"),"

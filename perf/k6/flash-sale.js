@@ -39,13 +39,17 @@ const soldOut = new Counter('orders_sold_out');
 const shed = new Counter('orders_shed');
 const other = new Counter('orders_other');
 
+// Exactly one iteration per buyer, at RATE per second: the whole sale is one time unit. A duration rounded up to whole
+// seconds would schedule extra iterations after the last buyer, and k6 would count them as dropped under saturation.
+const saleMs = Math.ceil((buyers.length * 1000) / RATE);
+
 export const options = {
   scenarios: {
     sale: {
       executor: 'constant-arrival-rate',
-      rate: RATE,
-      timeUnit: '1s',
-      duration: `${Math.ceil(buyers.length / RATE)}s`,
+      rate: buyers.length,
+      timeUnit: `${saleMs}ms`,
+      duration: `${saleMs}ms`,
       preAllocatedVUs: Math.min(RATE, MAX_VUS),
       maxVUs: MAX_VUS,
     },

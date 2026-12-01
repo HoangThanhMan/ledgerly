@@ -43,3 +43,7 @@ previous run. `server-metrics.json` was recomputed afterwards from the same Prom
 start of each sale (`flash_sale_metrics` in `perf/lib.sh`, evaluated at that time). The two `orders` lines of
 `checks.txt` were rewritten from `summary.json` and `requests.csv.gz` with the current
 `perf/flash-sale-summary.py`; every 409 was a sold-out answer. Nothing else was changed.
+
+`ledger_cpu_avg` in these files is the average over that whole 60 s window, which includes about 20 s of
+near-idle time after the 40 s sale, so it understates CPU during the sale. `ledger_cpu_max` is not affected.
+The current runner averages CPU over the sale alone.

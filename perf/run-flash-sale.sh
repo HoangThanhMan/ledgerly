@@ -70,6 +70,7 @@ for run in $(seq "$FIRST_RUN" "$((FIRST_RUN + RUNS - 1))"); do
     "$K6_IMAGE" run --no-usage-report --quiet --summary-export "/out/summary-$run.json" \
     --out "json=/out/raw-$run.json.gz" /perf/k6/flash-sale.js > "$R/k6-summary.txt" 2>&1
   k6_exit=$?
+  sale_end=$(date +%s)
   memory_stall=$(( ($(stall_us memory) - memory_before) / 1000 ))
   cpu_stall=$(( ($(stall_us cpu) - cpu_before) / 1000 ))
   io_stall=$(( ($(stall_us io) - io_before) / 1000 ))
@@ -82,7 +83,7 @@ for run in $(seq "$FIRST_RUN" "$((FIRST_RUN + RUNS - 1))"); do
   # From the start of this sale until now: never reaches back into the seeding or into the previous run.
   WINDOW=$(window_since "$sale_start")
 
-  flash_sale_metrics "$WINDOW" > "$R/server-metrics.json"
+  flash_sale_metrics "$WINDOW" "$((sale_end - sale_start))s" "$sale_end" > "$R/server-metrics.json"
 
   # Count only once the relay has drained and the consumer has caught up with this run's events, for at most two
   # minutes each.
