@@ -85,7 +85,7 @@ class LedgerModelProperties extends AbstractIntegrationTest {
 
     @Property(tries = 1000)
     void systemBehavesLikeAnArrayOfBalances(@ForAll("commands") List<Command> commands) {
-        Caller owner = TestUsers.organizer(jdbc);
+        Caller owner = TestUsers.customer(jdbc);
         List<UUID> ids = new ArrayList<>();
         for (int i = 0; i < WALLETS; i++) {
             ids.add(((OpenWalletResult.Opened) wallets.open(VND, owner.userId()))

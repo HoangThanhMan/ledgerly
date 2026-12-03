@@ -7,7 +7,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import dev.ledgerly.AbstractIntegrationTest;
 import dev.ledgerly.identity.AuthDriver;
-import dev.ledgerly.identity.Role;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -23,8 +22,8 @@ class IdempotencyScopeIT extends AbstractIntegrationTest {
     private final WalletApiDriver bob;
 
     IdempotencyScopeIT(@Autowired RestTestClient client) {
-        this.alice = new WalletApiDriver(AuthDriver.signedIn(client, Role.USER));
-        this.bob = new WalletApiDriver(AuthDriver.signedIn(client, Role.USER));
+        this.alice = new WalletApiDriver(AuthDriver.signedIn(client));
+        this.bob = new WalletApiDriver(AuthDriver.signedIn(client));
     }
 
     @Test

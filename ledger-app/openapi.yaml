@@ -29,7 +29,7 @@ paths:
   /v1/admin/deposits:
     post:
       description: |-
-        Credits the wallet and debits the system funding account, which is allowed to go negative, in one database transaction. This is how wallets get money in development, tests and demos: no bank is involved. A user may deposit into their own wallets only, an organizer into any wallet. A wallet the caller may not deposit into answers `wallet-not-found`.
+        Credits the wallet and debits the system funding account, which is allowed to go negative, in one database transaction. This is how wallets get money in development, tests and demos: no bank is involved. A user may deposit into their own wallets only: a wallet of someone else answers `wallet-not-found`, like one that does not exist.
 
         The call needs an `Idempotency-Key`, with the same rules as a transfer: a retry with the same key returns the stored response with `Idempotent-Replayed: true` and credits nothing again. The response has no `Location`: a deposit cannot be read back on its own, it appears as an entry of the wallet.
       operationId: createDeposit
@@ -287,8 +287,8 @@ paths:
       - Authentication
   /v1/auth/register:
     post:
-      description: "Creates a user. Emails are unique regardless of case. The role\
-        \ defaults to USER. Signing up does not sign in: call `login` next."
+      description: "Creates a user. Emails are unique regardless of case. Every user\
+        \ is a CUSTOMER. Signing up does not sign in: call `login` next."
       operationId: register
       requestBody:
         content:
@@ -1230,13 +1230,6 @@ components:
           example: correct-horse-battery
           maxLength: 72
           minLength: 8
-        role:
-          type: string
-          description: USER (the default) buys tickets. ORGANIZER also runs events.
-          enum:
-          - USER
-          - ORGANIZER
-          example: USER
       required:
       - email
       - password
@@ -1344,8 +1337,7 @@ components:
           type: string
           description: What the user may do.
           enum:
-          - USER
-          - ORGANIZER
+          - CUSTOMER
     WalletListResponse:
       type: object
       description: The caller's wallets.

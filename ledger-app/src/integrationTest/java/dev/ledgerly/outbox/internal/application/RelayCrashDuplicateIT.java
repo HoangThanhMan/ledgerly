@@ -103,7 +103,7 @@ class RelayCrashDuplicateIT extends AbstractIntegrationTest {
         this.transfers = transfers;
         this.consumers = consumers;
         this.jdbc = jdbc;
-        this.owner = TestUsers.organizer(jdbc);
+        this.owner = TestUsers.customer(jdbc);
     }
 
     @BeforeEach

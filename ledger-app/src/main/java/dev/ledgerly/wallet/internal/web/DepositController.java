@@ -46,8 +46,8 @@ class DepositController {
     @Operation(operationId = "createDeposit", summary = "Deposit money into a wallet", description = """
             Credits the wallet and debits the system funding account, which is allowed to go negative, in one \
             database transaction. This is how wallets get money in development, tests and demos: no bank is \
-            involved. A user may deposit into their own wallets only, an organizer into any wallet. A wallet the \
-            caller may not deposit into answers `wallet-not-found`.
+            involved. A user may deposit into their own wallets only: a wallet of someone else answers \
+            `wallet-not-found`, like one that does not exist.
 
             The call needs an `Idempotency-Key`, with the same rules as a transfer: a retry with the same key \
             returns the stored response with `Idempotent-Replayed: true` and credits nothing again. The response \

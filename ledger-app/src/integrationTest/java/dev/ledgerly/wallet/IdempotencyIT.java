@@ -9,7 +9,6 @@ import static org.awaitility.Awaitility.await;
 
 import dev.ledgerly.AbstractIntegrationTest;
 import dev.ledgerly.identity.AuthDriver;
-import dev.ledgerly.identity.Role;
 import io.micrometer.core.instrument.MeterRegistry;
 import java.sql.Connection;
 import java.sql.PreparedStatement;
@@ -42,7 +41,7 @@ class IdempotencyIT extends AbstractIntegrationTest {
             @Autowired DataSource dataSource,
             @Autowired JdbcClient jdbc,
             @Autowired MeterRegistry meters) {
-        String token = AuthDriver.register(client, Role.ORGANIZER);
+        String token = AuthDriver.register(client);
         this.user = AuthDriver.userIdOf(token);
         this.client = AuthDriver.withToken(client, token);
         this.dataSource = dataSource;

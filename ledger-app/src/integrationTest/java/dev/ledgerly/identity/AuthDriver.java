@@ -18,14 +18,9 @@ public final class AuthDriver {
 
     private AuthDriver() {}
 
-    /** A client of a new organizer: the role that may do everything the wallet API offers. */
+    /** A client of a new user. */
     public static RestTestClient signedIn(RestTestClient client) {
-        return signedIn(client, Role.ORGANIZER);
-    }
-
-    /** A client of a new user with the given role. */
-    public static RestTestClient signedIn(RestTestClient client, Role role) {
-        return withToken(client, register(client, role));
+        return withToken(client, register(client));
     }
 
     public static RestTestClient withToken(RestTestClient client, String token) {
@@ -44,12 +39,12 @@ public final class AuthDriver {
     }
 
     /** Signs up a user with a unique email and signs them in. */
-    public static String register(RestTestClient client, Role role) {
-        String email = role.name().toLowerCase(java.util.Locale.ROOT) + "-" + UUID.randomUUID() + "@test.ledgerly.dev";
+    public static String register(RestTestClient client) {
+        String email = "user-" + UUID.randomUUID() + "@test.ledgerly.dev";
         client.post()
                 .uri("/v1/auth/register")
                 .contentType(MediaType.APPLICATION_JSON)
-                .body(Map.of("email", email, "password", PASSWORD, "role", role.name()))
+                .body(Map.of("email", email, "password", PASSWORD))
                 .exchange()
                 .expectStatus()
                 .isCreated();

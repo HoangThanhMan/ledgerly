@@ -23,7 +23,7 @@ class TokenNotLoggedIT extends AbstractIntegrationTest {
 
     @Test
     void neitherAcceptedNorRejectedTokensAreLogged(CapturedOutput output) {
-        String token = AuthDriver.register(client, Role.USER);
+        String token = AuthDriver.register(client);
         String tampered = SecurityIT.tamper(token);
 
         for (String sent : new String[] {token, tampered}) {

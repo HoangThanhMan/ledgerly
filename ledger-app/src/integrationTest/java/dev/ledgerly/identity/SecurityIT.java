@@ -42,7 +42,7 @@ class SecurityIT extends AbstractIntegrationTest {
 
     @Test
     void validTokenGetsThrough() {
-        RestTestClient signedIn = AuthDriver.signedIn(client, Role.USER);
+        RestTestClient signedIn = AuthDriver.signedIn(client);
 
         expectProblem(readSomeWallet(signedIn), HttpStatus.NOT_FOUND, "wallet-not-found");
     }
@@ -51,15 +51,27 @@ class SecurityIT extends AbstractIntegrationTest {
     @Test
     void expiredTokenIs401() {
         Instant issuedAt = Instant.now().minus(Duration.ofHours(2));
-        String expired = sign(issuedAt, issuedAt.plus(Duration.ofHours(1)));
+        String expired = sign("CUSTOMER", issuedAt, issuedAt.plus(Duration.ofHours(1)));
 
         expectProblem(
                 readSomeWallet(AuthDriver.withToken(client, expired)), HttpStatus.UNAUTHORIZED, "unauthenticated");
     }
 
+    /**
+     * A token issued before every user became a customer still names the old role, and stays valid for up to an hour
+     * after the upgrade. It is turned away like any invalid token, rather than failing the request.
+     */
+    @Test
+    void tokenWithARetiredRoleIsUnauthenticated() {
+        Instant now = Instant.now();
+        RestTestClient organizer = AuthDriver.withToken(client, sign("ORGANIZER", now, now.plus(Duration.ofHours(1))));
+
+        expectProblem(organizer.get().uri("/v1/wallets").exchange(), HttpStatus.UNAUTHORIZED, "unauthenticated");
+    }
+
     @Test
     void tamperedTokenIs401() {
-        String token = AuthDriver.register(client, Role.USER);
+        String token = AuthDriver.register(client);
         RestTestClient tampered = AuthDriver.withToken(client, tamper(token));
 
         expectProblem(readSomeWallet(tampered), HttpStatus.UNAUTHORIZED, "unauthenticated");
@@ -72,7 +84,7 @@ class SecurityIT extends AbstractIntegrationTest {
     void unsignedTokenIs401() {
         Base64.Encoder base64 = Base64.getUrlEncoder().withoutPadding();
         String header = base64.encodeToString("{\"alg\":\"none\"}".getBytes(java.nio.charset.StandardCharsets.UTF_8));
-        String claims = base64.encodeToString(("{\"sub\":\"" + UUID.randomUUID() + "\",\"role\":\"ORGANIZER\",\"exp\":"
+        String claims = base64.encodeToString(("{\"sub\":\"" + UUID.randomUUID() + "\",\"role\":\"CUSTOMER\",\"exp\":"
                         + Instant.now().plusSeconds(3600).getEpochSecond() + "}")
                 .getBytes(java.nio.charset.StandardCharsets.UTF_8));
 
@@ -105,10 +117,10 @@ class SecurityIT extends AbstractIntegrationTest {
         return client.get().uri("/v1/wallets/{id}", UUID.randomUUID()).exchange();
     }
 
-    private String sign(Instant issuedAt, Instant expiresAt) {
+    private String sign(String role, Instant issuedAt, Instant expiresAt) {
         JwtClaimsSet claims = JwtClaimsSet.builder()
                 .subject(UUID.randomUUID().toString())
-                .claim("role", "ORGANIZER")
+                .claim("role", role)
                 .issuedAt(issuedAt)
                 .expiresAt(expiresAt)
                 .build();
