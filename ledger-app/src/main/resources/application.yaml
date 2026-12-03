@@ -97,19 +97,9 @@ ledgerly:
     password:
       # Cost factor of the BCrypt password hashes: each step doubles the time to hash and to check a password.
       bcrypt-strength: 10
-  demo:
-    # true: at startup, sign up a demo organizer (organizer@ledgerly.dev, password organizer-demo) with one
-    # event, unless it has one already. On in the compose profile.
-    seed: false
   ledger:
     # How long a posting waits for the row locks on its accounts before it gives up with 503.
     lock-timeout: 2s
-  ticketing:
-    # How long a purchase waits for the row lock of its ticket class before it gives up with 503.
-    lock-timeout: 2s
-    rate-limit:
-      # Orders one user may send in a minute. More are refused with 429.
-      per-minute: 10
   idempotency:
     # How long the request that claimed a key may hold it. After that a retry with the same key takes it over.
     lease: 30s

@@ -9,11 +9,6 @@ spring:
     redis:
       host: redis
 
-ledgerly:
-  demo:
-    # A fresh system in containers has an event to buy tickets for.
-    seed: true
-
 ---
 # Together with the observability profile: the collector is the lgtm service.
 spring:
