@@ -21,7 +21,7 @@ class Conversation:
     updated_at: datetime
     # What the model is sent: system prompt, user and assistant turns, tool calls and their results.
     messages: list[dict] = field(default_factory=list)
-    # What the page shows: {"role": "user" | "assistant", "text": ..., "proposalIds": [...]}.
+    # What the history shows: {"role": "user" | "assistant", "text": ...}.
     transcript: list[dict] = field(default_factory=list)
     # True once the user named the conversation.
     renamed: bool = False

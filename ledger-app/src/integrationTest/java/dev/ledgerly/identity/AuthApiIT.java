@@ -30,25 +30,26 @@ class AuthApiIT extends AbstractIntegrationTest {
     void registerReturnsTheUser() {
         String email = uniqueEmail("An");
 
-        RestTestClient.ResponseSpec response =
-                register(Map.of("email", email, "password", PASSWORD, "role", "ORGANIZER"));
+        RestTestClient.ResponseSpec response = register(Map.of("email", email, "password", PASSWORD));
 
         response.expectStatus().isCreated();
         Map<String, Object> user = body(response);
         assertThat(user)
                 .containsEntry("email", email.toLowerCase(Locale.ROOT))
-                .containsEntry("role", "ORGANIZER")
+                .containsEntry("role", "CUSTOMER")
                 .containsKey("id")
                 .doesNotContainKeys("password", "passwordHash");
     }
 
+    /** Every user is a customer. A role in the request is ignored, so no one can sign up with more rights. */
     @Test
-    void roleDefaultsToUser() {
-        Map<String, Object> user = body(register(Map.of("email", uniqueEmail("user"), "password", PASSWORD))
-                .expectStatus()
-                .isCreated());
+    void registeringWithARoleStillGivesACustomer() {
+        Map<String, Object> user =
+                body(register(Map.of("email", uniqueEmail("organizer"), "password", PASSWORD, "role", "ORGANIZER"))
+                        .expectStatus()
+                        .isCreated());
 
-        assertThat(user).containsEntry("role", "USER");
+        assertThat(user).containsEntry("role", "CUSTOMER");
     }
 
     @Test

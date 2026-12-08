@@ -13,9 +13,8 @@ import org.jspecify.annotations.Nullable;
 import org.springframework.jdbc.core.simple.JdbcClient;
 
 /**
- * Checks the ledger invariants I1–I4, and I8–I9 of ticket sales, with the statements of
- * {@code scripts/invariants.sql}, the same file that is run
- * by hand after load tests.
+ * Checks the ledger invariants I1–I4 with the statements of {@code scripts/invariants.sql}, the same file that is
+ * run by hand after load tests.
  */
 public final class InvariantChecker {
 

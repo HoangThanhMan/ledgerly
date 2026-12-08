@@ -3,7 +3,6 @@ package dev.ledgerly.ledger;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import dev.ledgerly.AbstractIntegrationTest;
-import dev.ledgerly.identity.Role;
 import dev.ledgerly.identity.TestUsers;
 import dev.ledgerly.shared.Money;
 import java.util.Currency;
@@ -38,7 +37,7 @@ class InvariantCheckerIT extends AbstractIntegrationTest {
         this.jdbc = jdbc;
         this.transaction = transaction;
         this.checker = new InvariantChecker(jdbc);
-        this.owner = TestUsers.create(jdbc, Role.USER);
+        this.owner = TestUsers.create(jdbc);
     }
 
     @Test

@@ -76,9 +76,9 @@ class TracePropagationIT extends AbstractIntegrationTest {
             @Autowired JdbcClient jdbc,
             @Autowired InMemorySpanExporter spans) {
         // The wallets are opened through the services but spent from through the API: one user does both.
-        String token = AuthDriver.register(client, Role.ORGANIZER);
+        String token = AuthDriver.register(client);
         this.client = AuthDriver.withToken(client, token);
-        this.owner = new Caller(AuthDriver.userIdOf(token), Role.ORGANIZER);
+        this.owner = new Caller(AuthDriver.userIdOf(token), Role.CUSTOMER);
         this.relay = relay;
         this.wallets = wallets;
         this.transfers = transfers;
