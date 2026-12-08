@@ -1,7 +1,7 @@
 [project]
 name = "assistant"
 version = "0.1.0"
-description = "Chat assistant that helps Ledgerly users find events and prepare ticket orders"
+description = "Chat assistant that answers Ledgerly users' questions about their wallets"
 readme = "README.md"
 requires-python = ">=3.13"
 dependencies = [

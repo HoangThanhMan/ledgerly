@@ -9,7 +9,7 @@ MAX_LENGTH = 60
 
 _LANGUAGES = {"vi": "Vietnamese", "en": "English"}
 _PROMPT = (
-    "Write a title for this conversation with a ticketing assistant: at most 6 words, in {language}, naming what "
+    "Write a title for this conversation with a wallet assistant: at most 6 words, in {language}, naming what "
     "the user wants, in sentence case. Reply with the title only: no quotes, no label, no full stop."
 )
 _LABEL = re.compile(r"^(title|tiêu đề)\s*:\s*", re.IGNORECASE)

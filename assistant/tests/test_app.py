@@ -1,5 +1,4 @@
-import pathlib
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, datetime
 
 import httpx
 import pytest
@@ -8,10 +7,9 @@ from fastapi.testclient import TestClient
 from assistant.app import create_app
 from assistant.conversations import ConversationStore
 from assistant.llm import LlmUnavailable
-from assistant.proposals import Proposal, ProposalStore
 from assistant.settings import Settings
 from tests.conftest import LEDGER_URL
-from tests.factories import event_json, problem_json, ticket_class_json, token_for, wallet_json
+from tests.factories import problem_json, token_for, wallet_json
 from tests.fake_llm import FakeLlm, call, say
 
 SETTINGS = Settings(
@@ -50,15 +48,10 @@ def signed_in(ledger):
     ledger.get("/v1/wallets").respond(200, json={"items": [wallet_json()]})
 
 
-@pytest.fixture
-def proposals(clock):
-    return ProposalStore(clock=clock)
-
-
-def make_client(http, proposals, llm, **kwargs):
+def make_client(http, llm, **kwargs):
     # Titles are written by the model too; tests that are not about them keep the plain fallback.
     kwargs.setdefault("titles", lambda question, answer, language: None)
-    app = create_app(SETTINGS, llm, http, proposals=proposals, today=lambda: "2026-11-07", **kwargs)
+    app = create_app(SETTINGS, llm, http, today=lambda: "2026-11-07", **kwargs)
     return TestClient(app)
 
 
@@ -72,54 +65,9 @@ def chat(client, message, conversation_id=None, sub="u1"):
     )
 
 
-def stored_proposal(proposals, user_sub="u1"):
-    proposal = Proposal(
-        id="p1",
-        user_sub=user_sub,
-        event_id="e1",
-        event_name="Ledgerly Live",
-        starts_at="2027-03-01T12:00:00Z",
-        ticket_class_id="tc1",
-        class_name="Thường",
-        wallet_id="w1",
-        quantity=2,
-        unit_price=300_000,
-        total=600_000,
-        balance_after=400_000,
-        idempotency_key="key-1",
-        created_at=proposals.now(),
-    )
-    proposals.add(proposal)
-    return proposal
-
-
-def test_chat_returns_reply_and_proposals(ledger, http, proposals):
-    event = event_json(classes=[ticket_class_json("VIP", 100_000)])
-    wallet = wallet_json()
-    ledger.get(f"/v1/events/{event['id']}").respond(200, json=event)
-    ledger.get("/v1/wallets").respond(200, json={"items": [wallet]})
-    args = {
-        "event_id": event["id"],
-        "ticket_class_id": event["ticketClasses"][0]["id"],
-        "wallet_id": wallet["id"],
-        "quantity": 2,
-    }
-    llm = FakeLlm([call(("c1", "propose_purchase", args)), say("Bạn bấm Xác nhận nhé.")])
-
-    response = chat(make_client(http, proposals, llm), "Mua 2 vé VIP")
-
-    body = response.json()
-    assert response.status_code == 200
-    assert body["reply"] == "Bạn bấm Xác nhận nhé."
-    assert body["conversationId"]
-    assert [(p["className"], p["quantity"], p["total"]) for p in body["proposals"]] == [("VIP", 2, 200_000)]
-    assert "idempotencyKey" not in body["proposals"][0]
-    assert llm.requests[0]["messages"][1]["content"] == "[Hôm nay: 2026-11-07. Trả lời bằng tiếng Việt.]\nMua 2 vé VIP"
-
-
-def test_chat_passes_language(http, proposals):
+def test_chat_passes_language(http):
     llm = FakeLlm([say("Hello")])
-    client = make_client(http, proposals, llm)
+    client = make_client(http, llm)
 
     response = client.post("/assistant/chat", json={"message": "Hi", "language": "en"}, headers=auth())
 
@@ -127,11 +75,11 @@ def test_chat_passes_language(http, proposals):
     assert llm.requests[0]["messages"][1]["content"].startswith("[Today: 2026-11-07. Reply in English.]")
 
 
-def test_problems_use_ledger_style_types(ledger, http, proposals):
-    no_token = make_client(http, proposals, FakeLlm([])).post("/assistant/chat", json={"message": "x"})
-    unavailable = chat(make_client(http, proposals, Unavailable()), "x")
+def test_problems_use_ledger_style_types(ledger, http):
+    no_token = make_client(http, FakeLlm([])).post("/assistant/chat", json={"message": "x"})
+    unavailable = chat(make_client(http, Unavailable()), "x")
     ledger.get("/v1/wallets").mock(side_effect=httpx.ConnectError("refused"))
-    down = chat(make_client(http, proposals, FakeLlm([])), "x")
+    down = chat(make_client(http, FakeLlm([])), "x")
 
     for response, slug in [
         (no_token, "unauthenticated"),
@@ -141,8 +89,8 @@ def test_problems_use_ledger_style_types(ledger, http, proposals):
         assert response.json()["type"] == f"/problems/{slug}"
 
 
-def test_chat_requires_bearer(http, proposals):
-    client = make_client(http, proposals, FakeLlm([]))
+def test_chat_requires_bearer(http):
+    client = make_client(http, FakeLlm([]))
 
     assert client.post("/assistant/chat", json={"message": "Chào"}).status_code == 401
     assert (
@@ -152,32 +100,32 @@ def test_chat_requires_bearer(http, proposals):
 
 
 @pytest.mark.parametrize("message", ["", "x" * 2001])
-def test_chat_rejects_bad_message_length(http, proposals, message):
-    assert chat(make_client(http, proposals, FakeLlm([])), message).status_code == 422
+def test_chat_rejects_bad_message_length(http, message):
+    assert chat(make_client(http, FakeLlm([])), message).status_code == 422
 
 
-def test_chat_expired_token_returns_401(ledger, http, proposals):
+def test_chat_expired_token_returns_401(ledger, http):
     ledger.get("/v1/wallets").respond(401, json=problem_json(401, "unauthenticated", "Unauthenticated"))
     llm = FakeLlm([call(("c1", "list_wallets", {}))])
 
-    response = chat(make_client(http, proposals, llm), "Ví của tôi?")
+    response = chat(make_client(http, llm), "Ví của tôi?")
 
     assert response.status_code == 401
     assert response.headers["content-type"] == "application/problem+json"
 
 
-def test_chat_ledger_down_returns_502(ledger, http, proposals):
+def test_chat_ledger_down_returns_502(ledger, http):
     ledger.get("/v1/wallets").mock(side_effect=httpx.ConnectError("refused"))
     llm = FakeLlm([call(("c1", "list_wallets", {}))])
 
-    response = chat(make_client(http, proposals, llm), "Ví của tôi?")
+    response = chat(make_client(http, llm), "Ví của tôi?")
 
     assert response.status_code == 502
     assert response.json()["title"]
 
 
-def test_chat_llm_unavailable_returns_503(http, proposals):
-    response = chat(make_client(http, proposals, Unavailable()), "Chào")
+def test_chat_llm_unavailable_returns_503(http):
+    response = chat(make_client(http, Unavailable()), "Chào")
 
     assert response.status_code == 503
     assert response.json()["type"] == "/problems/assistant-unavailable"
@@ -193,41 +141,39 @@ def test_chat_llm_unavailable_returns_503(http, proposals):
         (None, "assistant-unavailable"),
     ],
 )
-def test_llm_errors_have_their_own_types(http, proposals, status, slug):
-    response = chat(make_client(http, proposals, Unavailable(status)), "Chào")
+def test_llm_errors_have_their_own_types(http, status, slug):
+    response = chat(make_client(http, Unavailable(status)), "Chào")
 
     assert response.status_code == 503
     assert response.json()["type"] == f"/problems/{slug}"
 
 
-def test_forged_token_never_reaches_the_llm(ledger, http, proposals):
+def test_forged_token_never_reaches_the_llm(ledger, http):
     ledger.get("/v1/wallets").respond(401, json=problem_json(401, "unauthenticated", "Unauthenticated"))
     llm = FakeLlm([say("Chào")])
 
-    response = chat(make_client(http, proposals, llm), "Chào")
+    response = chat(make_client(http, llm), "Chào")
 
     assert response.status_code == 401
     assert llm.requests == []
 
 
-def test_failed_turn_leaves_history_clean(http, proposals):
+def test_failed_turn_leaves_history_clean(http):
     conversations = ConversationStore()
-    failing = make_client(http, proposals, Unavailable(), conversations=conversations)
+    failing = make_client(http, Unavailable(), conversations=conversations)
     first = chat(failing, "Chào")
     assert first.status_code == 503
 
     llm = FakeLlm([say("Chào bạn")])
-    conversation_id = chat(make_client(http, proposals, llm, conversations=conversations), "Chào").json()[
-        "conversationId"
-    ]
+    conversation_id = chat(make_client(http, llm, conversations=conversations), "Chào").json()["conversationId"]
 
     assert conversation_id
     assert [m["role"] for m in llm.requests[0]["messages"]] == ["system", "user"]
 
 
-def test_chat_keeps_history_per_conversation(http, proposals):
+def test_chat_keeps_history_per_conversation(http):
     llm = FakeLlm([say("Chào bạn"), say("Mình là trợ lý")])
-    client = make_client(http, proposals, llm)
+    client = make_client(http, llm)
 
     conversation_id = chat(client, "Chào").json()["conversationId"]
     second = chat(client, "Bạn là ai?", conversation_id)
@@ -237,9 +183,9 @@ def test_chat_keeps_history_per_conversation(http, proposals):
     assert roles == ["system", "user", "assistant", "user"]
 
 
-def test_conversation_of_other_user_is_new(http, proposals):
+def test_conversation_of_other_user_is_new(http):
     llm = FakeLlm([say("Chào u1"), say("Chào u2")])
-    client = make_client(http, proposals, llm)
+    client = make_client(http, llm)
 
     conversation_id = chat(client, "Chào", sub="u1").json()["conversationId"]
     other = chat(client, "Chào", conversation_id, sub="u2")
@@ -248,81 +194,8 @@ def test_conversation_of_other_user_is_new(http, proposals):
     assert [m["role"] for m in llm.requests[1]["messages"]] == ["system", "user"]
 
 
-def confirm(client, proposal_id="p1", sub="u1"):
-    return client.post(f"/assistant/proposals/{proposal_id}/confirm", headers=auth(sub))
-
-
-def test_confirm_posts_order_with_proposal_key(ledger, http, proposals):
-    stored_proposal(proposals)
-    orders = ledger.post("/v1/orders").respond(201, json={"id": "o1"})
-
-    response = confirm(make_client(http, proposals, FakeLlm([])))
-
-    request = orders.calls.last.request
-    assert response.status_code == 201
-    assert response.json() == {"id": "o1"}
-    assert request.headers["Idempotency-Key"] == "key-1"
-    assert request.headers["Authorization"] == auth()["Authorization"]
-
-
-def test_confirm_twice_sends_same_key(ledger, http, proposals):
-    stored_proposal(proposals)
-    orders = ledger.post("/v1/orders").respond(201, json={"id": "o1"})
-    client = make_client(http, proposals, FakeLlm([]))
-
-    first, second = confirm(client), confirm(client)
-
-    assert [c.request.headers["Idempotency-Key"] for c in orders.calls] == ["key-1"]
-    assert first.json() == second.json() == {"id": "o1"}
-    assert second.status_code == 201
-
-
-def test_confirm_passes_ledger_rejection_through(ledger, http, proposals):
-    stored_proposal(proposals)
-    body = problem_json(422, "insufficient-funds", "Insufficient funds", "Balance too low")
-    ledger.post("/v1/orders").respond(422, json=body)
-
-    response = confirm(make_client(http, proposals, FakeLlm([])))
-
-    assert (response.status_code, response.json()) == (422, body)
-    assert response.headers["content-type"] == "application/problem+json"
-
-
-def test_confirm_passes_rate_limit_through(ledger, http, proposals):
-    stored_proposal(proposals)
-    ledger.post("/v1/orders").respond(
-        429, json=problem_json(429, "rate-limited", "Too many orders"), headers={"Retry-After": "42"}
-    )
-
-    response = confirm(make_client(http, proposals, FakeLlm([])))
-
-    assert (response.status_code, response.headers["Retry-After"]) == (429, "42")
-
-
-def test_confirm_ledger_down_returns_502(ledger, http, proposals):
-    stored_proposal(proposals)
-    ledger.post("/v1/orders").mock(side_effect=httpx.ConnectError("refused"))
-
-    assert confirm(make_client(http, proposals, FakeLlm([]))).status_code == 502
-
-
-def test_confirm_other_users_proposal_is_404(ledger, http, proposals):
-    stored_proposal(proposals, user_sub="u1")
-    orders = ledger.post("/v1/orders").respond(201, json={})
-
-    assert confirm(make_client(http, proposals, FakeLlm([])), sub="u2").status_code == 404
-    assert orders.call_count == 0
-
-
-def test_confirm_expired_proposal_is_404(ledger, http, proposals, clock):
-    stored_proposal(proposals)
-    clock.now += timedelta(minutes=11)
-
-    assert confirm(make_client(http, proposals, FakeLlm([]))).status_code == 404
-
-
-def test_cors_allows_only_configured_origin(http, proposals):
-    client = make_client(http, proposals, FakeLlm([]))
+def test_cors_allows_only_configured_origin(http):
+    client = make_client(http, FakeLlm([]))
 
     def preflight(origin):
         return client.options(
@@ -338,8 +211,8 @@ def test_cors_allows_only_configured_origin(http, proposals):
     assert "access-control-allow-origin" not in preflight("http://evil.test").headers
 
 
-def test_health(http, proposals):
-    assert make_client(http, proposals, FakeLlm([])).get("/health").json() == {"status": "UP"}
+def test_health(http):
+    assert make_client(http, FakeLlm([])).get("/health").json() == {"status": "UP"}
 
 
 def test_settings_require_api_key():
@@ -347,17 +220,6 @@ def test_settings_require_api_key():
         Settings.from_env({})
     settings = Settings.from_env({"LLM_API_KEY": "k"})
     assert (settings.llm_base_url, settings.llm_model) == ("https://api.groq.com/openai/v1", "openai/gpt-oss-120b")
-
-
-def test_only_confirm_posts_orders():
-    sources = pathlib.Path(__file__).parents[1] / "src" / "assistant"
-    callers = {
-        path.name: path.read_text().count(".create_order(")
-        for path in sources.glob("*.py")
-        if ".create_order(" in path.read_text()
-    }
-    assert set(callers) <= {"app.py", "mcp_server.py"}
-    assert callers.get("app.py") == 1
 
 
 def test_settings_llm_timeout():
@@ -370,22 +232,48 @@ def test_settings_database_path():
     assert Settings.from_env({"LLM_API_KEY": "k", "ASSISTANT_DB_PATH": "/data/a.db"}).database_path == "/data/a.db"
 
 
-def propose(ledger, http, proposals, conversations, clock=None):
-    """Chats once and gets a proposal of 2 VIP tickets. Returns the client, the conversation id and the proposal id."""
-    event = event_json(classes=[ticket_class_json("VIP", 100_000)])
-    wallet = wallet_json()
-    ledger.get(f"/v1/events/{event['id']}").respond(200, json=event)
+def start(ledger, http, conversations):
+    """Chats once about the user's wallets. Returns the client, the conversation id and the wallet."""
+    wallet = wallet_json(750_000)
     ledger.get("/v1/wallets").respond(200, json={"items": [wallet]})
-    args = {
-        "event_id": event["id"],
-        "ticket_class_id": event["ticketClasses"][0]["id"],
-        "wallet_id": wallet["id"],
-        "quantity": 2,
-    }
-    llm = FakeLlm([call(("c1", "propose_purchase", args)), say("Bấm Xác nhận nhé.")])
-    client = make_client(http, proposals, llm, conversations=conversations)
-    body = chat(client, "Mua 2 vé VIP").json()
-    return client, body["conversationId"], body["proposals"][0]["id"]
+    llm = FakeLlm([call(("c1", "list_wallets", {})), say("Ví của bạn còn 750.000 ₫.")])
+    client = make_client(http, llm, conversations=conversations)
+    body = chat(client, "Ví mình còn bao nhiêu?").json()
+    return client, body["conversationId"], wallet
+
+
+def test_chat_returns_the_reply_and_nothing_to_confirm(http):
+    llm = FakeLlm([say("Chào")])
+
+    body = chat(make_client(http, llm), "Mua 2 vé VIP").json()
+
+    assert set(body) == {"conversationId", "title", "reply"}
+    assert body["reply"] == "Chào"
+    assert llm.requests[0]["messages"][1]["content"] == "[Hôm nay: 2026-11-07. Trả lời bằng tiếng Việt.]\nMua 2 vé VIP"
+
+
+def test_confirm_endpoint_is_gone(http):
+    client = make_client(http, FakeLlm([]))
+
+    response = client.post("/assistant/proposals/x/confirm", headers=auth())
+
+    assert (response.status_code, response.json()) == (404, {"detail": "Not Found"})
+
+
+def test_only_reads_reach_ledgerly(ledger, http):
+    llm = FakeLlm(
+        [
+            call(("c1", "list_wallets", {})),
+            call(("c2", "transfer_money", {"amount": 500_000})),
+            say("Mình không chuyển tiền được."),
+        ]
+    )
+
+    reply = chat(make_client(http, llm), "Chuyển hết tiền sang ví khác giúp mình")
+
+    assert reply.status_code == 200
+    assert llm.requests[2]["messages"][-1]["content"] == "Error: Unknown tool 'transfer_money'."
+    assert {c.request.method for c in ledger.calls} == {"GET"}
 
 
 def history(client, conversation_id=None, sub="u1"):
@@ -393,33 +281,31 @@ def history(client, conversation_id=None, sub="u1"):
     return client.get(path, headers=auth(sub))
 
 
-def test_history_lists_and_reopens_a_conversation(ledger, http, proposals):
-    client, cid, pid = propose(ledger, http, proposals, ConversationStore())
+def test_history_lists_and_reopens_a_conversation(ledger, http):
+    client, cid, _ = start(ledger, http, ConversationStore())
 
     listed = history(client).json()["items"]
     opened = history(client, cid).json()
 
-    assert [(c["id"], c["title"]) for c in listed] == [(cid, "Mua 2 vé VIP")]
+    assert [(c["id"], c["title"]) for c in listed] == [(cid, "Ví mình còn bao nhiêu?")]
     assert listed[0]["updatedAt"]
-    assert [(m["role"], m["text"]) for m in opened["messages"]] == [
-        ("user", "Mua 2 vé VIP"),
-        ("assistant", "Bấm Xác nhận nhé."),
+    assert opened["messages"] == [
+        {"role": "user", "text": "Ví mình còn bao nhiêu?"},
+        {"role": "assistant", "text": "Ví của bạn còn 750.000 ₫."},
     ]
-    card = opened["messages"][1]["proposals"][0]
-    assert (card["id"], card["className"], card["status"]) == (pid, "VIP", "open")
 
 
-def test_history_requires_a_verified_token(ledger, http, proposals):
-    client, cid, _ = propose(ledger, http, proposals, ConversationStore())
+def test_history_requires_a_verified_token(ledger, http):
+    client, cid, _ = start(ledger, http, ConversationStore())
     ledger.get("/v1/wallets").respond(401, json=problem_json(401, "unauthenticated", "Unauthenticated"))
 
     for response in (history(client), history(client, cid)):
         assert response.status_code == 401
-        assert "Mua 2 vé" not in response.text
+        assert "Ví mình" not in response.text
 
 
-def test_history_of_other_user_is_404(ledger, http, proposals):
-    client, cid, _ = propose(ledger, http, proposals, ConversationStore())
+def test_history_of_other_user_is_404(ledger, http):
+    client, cid, _ = start(ledger, http, ConversationStore())
 
     response = history(client, cid, sub="u2")
 
@@ -428,73 +314,9 @@ def test_history_of_other_user_is_404(ledger, http, proposals):
     assert history(client, sub="u2").json() == {"items": []}
 
 
-def test_conversation_shows_confirmed_proposal(ledger, http, proposals):
-    client, cid, pid = propose(ledger, http, proposals, ConversationStore())
-    ledger.post("/v1/orders").respond(201, json={"id": "o1"})
-    confirm(client, pid)
-
-    card = history(client, cid).json()["messages"][1]["proposals"][0]
-
-    assert (card["status"], card["orderId"]) == ("confirmed", "o1")
-
-
-def test_conversation_shows_refused_proposal(ledger, http, proposals):
-    client, cid, pid = propose(ledger, http, proposals, ConversationStore())
-    refusal = problem_json(422, "insufficient-funds", "Insufficient funds")
-    orders = ledger.post("/v1/orders").respond(422, json=refusal)
-    first = confirm(client, pid)
-    again = confirm(client, pid)
-
-    card = history(client, cid).json()["messages"][1]["proposals"][0]
-
-    assert (card["status"], card["problem"]["type"]) == ("refused", refusal["type"])
-    assert (first.status_code, again.status_code, again.json()) == (422, 422, refusal)
-    assert orders.call_count == 1
-
-
-def test_confirm_after_success_replays_without_calling_ledger(ledger, http, proposals, clock):
-    stored_proposal(proposals)
-    orders = ledger.post("/v1/orders").respond(201, json={"id": "o1"})
-    client = make_client(http, proposals, FakeLlm([]))
-    confirm(client)
-    clock.now += timedelta(minutes=11)
-
-    again = confirm(client)
-
-    assert (again.status_code, again.json()) == (201, {"id": "o1"})
-    assert orders.call_count == 1
-
-
-def test_temporary_failures_are_not_stored(ledger, http, proposals):
-    stored_proposal(proposals)
-    ledger.post("/v1/orders").mock(
-        side_effect=[
-            httpx.Response(
-                429, json=problem_json(429, "rate-limited", "Too many orders"), headers={"Retry-After": "1"}
-            ),
-            httpx.Response(201, json={"id": "o1"}),
-        ]
-    )
-    client = make_client(http, proposals, FakeLlm([]))
-
-    assert confirm(client).status_code == 429
-    assert confirm(client).status_code == 201
-    assert proposals.state("p1", "u1")[1].status == "confirmed"
-
-
-def test_confirm_requires_a_verified_token(ledger, http, proposals):
-    stored_proposal(proposals)
-    client = make_client(http, proposals, FakeLlm([]))
-    ledger.post("/v1/orders").respond(201, json={"id": "o1"})
-    confirm(client)
-    ledger.get("/v1/wallets").respond(401, json=problem_json(401, "unauthenticated", "Unauthenticated"))
-
-    assert confirm(client).status_code == 401
-
-
-def test_busy_conversation_returns_409(ledger, http, proposals):
+def test_busy_conversation_returns_409(ledger, http):
     conversations = ConversationStore()
-    client, cid, _ = propose(ledger, http, proposals, conversations)
+    client, cid, _ = start(ledger, http, conversations)
     conversations.begin(cid)
 
     response = chat(client, "Còn gì nữa?", cid)
@@ -507,8 +329,8 @@ def delete(client, conversation_id, sub="u1"):
     return client.delete(f"/assistant/conversations/{conversation_id}", headers=auth(sub))
 
 
-def test_delete_conversation(ledger, http, proposals):
-    client, cid, _ = propose(ledger, http, proposals, ConversationStore())
+def test_delete_conversation(ledger, http):
+    client, cid, _ = start(ledger, http, ConversationStore())
 
     response = delete(client, cid)
 
@@ -517,8 +339,8 @@ def test_delete_conversation(ledger, http, proposals):
     assert history(client).json() == {"items": []}
 
 
-def test_delete_other_users_conversation_is_404(ledger, http, proposals):
-    client, cid, _ = propose(ledger, http, proposals, ConversationStore())
+def test_delete_other_users_conversation_is_404(ledger, http):
+    client, cid, _ = start(ledger, http, ConversationStore())
 
     response = delete(client, cid, sub="u2")
 
@@ -527,16 +349,16 @@ def test_delete_other_users_conversation_is_404(ledger, http, proposals):
     assert history(client, cid).status_code == 200
 
 
-def test_delete_requires_a_verified_token(ledger, http, proposals):
-    client, cid, _ = propose(ledger, http, proposals, ConversationStore())
+def test_delete_requires_a_verified_token(ledger, http):
+    client, cid, _ = start(ledger, http, ConversationStore())
     ledger.get("/v1/wallets").respond(401, json=problem_json(401, "unauthenticated", "Unauthenticated"))
 
     assert delete(client, cid).status_code == 401
 
 
-def test_delete_busy_conversation_is_409(ledger, http, proposals):
+def test_delete_busy_conversation_is_409(ledger, http):
     conversations = ConversationStore()
-    client, cid, _ = propose(ledger, http, proposals, conversations)
+    client, cid, _ = start(ledger, http, conversations)
     conversations.begin(cid)
 
     response = delete(client, cid)
@@ -546,8 +368,8 @@ def test_delete_busy_conversation_is_409(ledger, http, proposals):
     assert history(client, cid).status_code == 200
 
 
-def test_cors_allows_delete(http, proposals):
-    client = make_client(http, proposals, FakeLlm([]))
+def test_cors_allows_delete(http):
+    client = make_client(http, FakeLlm([]))
 
     preflight = client.options(
         "/assistant/conversations/x",
@@ -557,60 +379,60 @@ def test_cors_allows_delete(http, proposals):
     assert "DELETE" in preflight.headers["access-control-allow-methods"]
 
 
-def test_new_conversation_gets_a_written_title(http, proposals):
+def test_new_conversation_gets_a_written_title(http):
     from assistant.titles import TitleWriter
 
-    llm = FakeLlm([say("Có 7 sự kiện sắp tới."), say("Sự kiện sắp tới"), say("Còn nữa.")])
-    client = make_client(http, proposals, llm, titles=TitleWriter(llm), conversations=ConversationStore())
+    llm = FakeLlm([say("Bạn có 3 ví."), say("Các ví của tôi"), say("Còn nữa.")])
+    client = make_client(http, llm, titles=TitleWriter(llm), conversations=ConversationStore())
 
-    first = chat(client, "Có những sự kiện nào sắp diễn ra trong vài tháng tới vậy?").json()
+    first = chat(client, "Mình đang có bao nhiêu ví và mỗi ví còn bao nhiêu tiền vậy?").json()
     second = chat(client, "Còn gì nữa?", first["conversationId"]).json()
 
-    assert first["title"] == "Sự kiện sắp tới"
-    assert second["title"] == "Sự kiện sắp tới"
+    assert first["title"] == "Các ví của tôi"
+    assert second["title"] == "Các ví của tôi"
     assert len(llm.requests) == 3  # no new title for later turns
-    assert history(client).json()["items"][0]["title"] == "Sự kiện sắp tới"
+    assert history(client).json()["items"][0]["title"] == "Các ví của tôi"
 
 
-def test_title_falls_back_to_the_question(http, proposals):
-    client = make_client(http, proposals, FakeLlm([say("Chào")]))
+def test_title_falls_back_to_the_question(http):
+    client = make_client(http, FakeLlm([say("Chào")]))
 
-    body = chat(client, "Mua 2 vé hạng B Ledgerly Live").json()
+    body = chat(client, "Ví thứ hai còn bao nhiêu tiền?").json()
 
-    assert body["title"] == "Mua 2 vé hạng B Ledgerly Live"
+    assert body["title"] == "Ví thứ hai còn bao nhiêu tiền?"
 
 
 def rename(client, conversation_id, title, sub="u1"):
     return client.patch(f"/assistant/conversations/{conversation_id}", json={"title": title}, headers=auth(sub))
 
 
-def test_rename_conversation(ledger, http, proposals):
+def test_rename_conversation(ledger, http):
     conversations = ConversationStore()
-    client, cid, _ = propose(ledger, http, proposals, conversations)
+    client, cid, _ = start(ledger, http, conversations)
 
-    response = rename(client, cid, "  Vé VIP cho nhóm  ")
+    response = rename(client, cid, "  Số dư cuối tháng  ")
 
     assert response.status_code == 200
-    assert response.json()["title"] == "Vé VIP cho nhóm"
-    assert history(client).json()["items"][0]["title"] == "Vé VIP cho nhóm"
+    assert response.json()["title"] == "Số dư cuối tháng"
+    assert history(client).json()["items"][0]["title"] == "Số dư cuối tháng"
     assert conversations.find(cid, "u1").renamed is True
 
 
 @pytest.mark.parametrize("title", ["", "   ", "x" * 61])
-def test_rename_rejects_bad_titles(ledger, http, proposals, title):
-    client, cid, _ = propose(ledger, http, proposals, ConversationStore())
+def test_rename_rejects_bad_titles(ledger, http, title):
+    client, cid, _ = start(ledger, http, ConversationStore())
 
     assert rename(client, cid, title).status_code == 422
 
 
-def test_rename_other_users_conversation_is_404(ledger, http, proposals):
-    client, cid, _ = propose(ledger, http, proposals, ConversationStore())
+def test_rename_other_users_conversation_is_404(ledger, http):
+    client, cid, _ = start(ledger, http, ConversationStore())
 
     assert rename(client, cid, "x", sub="u2").status_code == 404
 
 
-def test_rename_requires_a_verified_token(ledger, http, proposals):
-    client, cid, _ = propose(ledger, http, proposals, ConversationStore())
+def test_rename_requires_a_verified_token(ledger, http):
+    client, cid, _ = start(ledger, http, ConversationStore())
     ledger.get("/v1/wallets").respond(401, json=problem_json(401, "unauthenticated", "Unauthenticated"))
 
     assert rename(client, cid, "x").status_code == 401
