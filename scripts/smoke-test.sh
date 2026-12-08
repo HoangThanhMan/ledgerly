@@ -1,26 +1,29 @@
 #!/usr/bin/env bash
 # End-to-end check of a running system, the way a client sees it: sign-up and sign-in, a deposit, a transfer, the
-# retry of that transfer, the notification that the consumer writes from the event, and the invariants of the ledger.
+# retry of that transfer, the notification that the worker writes from the event, and the invariants of the ledger.
+# It also checks the deployment: requests spread over both api instances, and the worker alone consumes.
 #
 #   docker compose --profile full up -d --wait
 #   scripts/smoke-test.sh
 #
 # Exits with 0 only if every step passes. Needs curl, jq and docker compose.
-# Environment: LEDGER_APP_URL (http://localhost:8080), NOTIFICATION_CONSUMER_URL (http://localhost:8082),
-# COMPOSE_PROJECT (ledgerly): the compose project whose postgres service holds the databases.
+# Environment: LEDGERLY_URL (http://localhost:8080, nginx in front of the api instances), WORKER_URL
+# (http://localhost:8082), COMPOSE_PROJECT (ledgerly): the compose project of the running system.
 set -euo pipefail
 
-API=${LEDGER_APP_URL:-http://localhost:8080}
-CONSUMER=${NOTIFICATION_CONSUMER_URL:-http://localhost:8082}
+API=${LEDGERLY_URL:-http://localhost:8080}
+WORKER=${WORKER_URL:-http://localhost:8082}
 COMPOSE_PROJECT=${COMPOSE_PROJECT:-ledgerly}
 cd "$(dirname "$0")/.."
+STARTED=$(date -u +%Y-%m-%dT%H:%M:%SZ)
 
 step() { printf '%-64s' "$1"; }
 ok() { echo "ok${1:+ ($1)}"; }
 fail() { echo "FAILED"; echo "  $1" >&2; exit 1; }
 expect() { [ "$2" = "$3" ] || fail "$1: expected '$3', got '$2'"; }
 
-psql() { docker compose -p "$COMPOSE_PROJECT" exec -T postgres psql -U ledgerly -d "$1" -At "${@:2}"; }
+compose() { docker compose -p "$COMPOSE_PROJECT" "$@"; }
+psql() { compose exec -T postgres psql -U ledgerly -d ledger -At "$@"; }
 # Every API call but signing up and in carries the access token, once there is one.
 TOKEN=
 api() {
@@ -32,9 +35,13 @@ post() { api -X POST "$API$1" -H 'Content-Type: application/json' "${@:2}"; }
 get() { api "$API$1" "${@:2}"; }
 key() { cat /proc/sys/kernel/random/uuid; }
 
-step "both applications report UP"
-expect "ledger-app health" "$(curl -sS "$API/actuator/health" | jq -r .status)" UP
-expect "notification-consumer health" "$(curl -sS "$CONSUMER/actuator/health" | jq -r .status)" UP
+step "the api instances and the worker report UP"
+expect "api health" "$(curl -sS "$API/actuator/health" | jq -r .status)" UP
+expect "worker health" "$(curl -sS "$WORKER/actuator/health" | jq -r .status)" UP
+ok
+
+step "the worker serves no API"
+expect "GET /v3/api-docs on the worker" "$(curl -sS -o /dev/null -w '%{http_code}' "$WORKER/v3/api-docs")" 404
 ok
 
 step "the OpenAPI document is served"
@@ -86,11 +93,11 @@ problem=$(post /v1/transfers -H "Idempotency-Key: $(key)" \
 expect "problem type" "$(jq -r .type <<<"$problem")" /problems/insufficient-funds
 ok
 
-step "the consumer writes one notification for the second wallet"
-# Usually within a second. After a consumer was killed, the broker first waits for its session to time out
-# (45 s by default) before the partitions go to the running consumer.
+step "the worker writes one notification for the second wallet"
+# Usually within a second. After a worker was killed, the broker first waits for its session to time out
+# (45 s by default) before the partitions go to the running worker.
 waited=0
-until [ "$(psql notification -c "SELECT count(*) FROM notifications WHERE account_id = '$B'")" = 1 ]; do
+until [ "$(psql -c "SELECT count(*) FROM notifications WHERE account_id = '$B'")" = 1 ]; do
   [ "$waited" -lt 90 ] || fail "no notification for wallet $B after 90 s"
   sleep 1
   waited=$((waited + 1))
@@ -99,9 +106,21 @@ ok "after $waited s"
 
 step "ledger and event invariants hold"
 for script in scripts/invariants.sql scripts/invariants-events.sql; do
-  violations=$(psql ledger <"$script")
+  violations=$(psql <"$script")
   [ -z "$violations" ] || fail "$script lists violations: $violations"
 done
+ok
+
+step "nginx spread the requests over both api instances"
+# The addresses of the instances that answered this run's requests.
+instances=$(compose logs --no-color --since "$STARTED" nginx | grep -oE 'upstream=[0-9.]+:[0-9]+' | sort -u | wc -l)
+[ "$instances" -ge 2 ] || fail "nginx sent every request to the same instance"
+ok "$instances instances"
+
+step "the worker is the one member of the consumer group"
+members=$(compose exec -T kafka /opt/kafka/bin/kafka-consumer-groups.sh --bootstrap-server localhost:9092 \
+  --describe --group notification-consumer --members 2>/dev/null | awk '$1 == "notification-consumer"' | wc -l)
+expect "members of notification-consumer" "$members" 1
 ok
 
 echo "Smoke test passed."
