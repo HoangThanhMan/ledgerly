@@ -24,7 +24,7 @@ scripts/demo.sh
 ```
 
 The demo signs up a user, opens two wallets, deposits 500,000 VND, transfers 150,000 VND, sends the same transfer
-again with the same `Idempotency-Key` (it is replayed, no money moves), and prints the notification that the consumer
+again with the same `Idempotency-Key` (it is replayed, no money moves), and prints the notification that the worker
 wrote from the transfer event.
 
 The API is documented at http://localhost:8080/swagger-ui.html, and [`http/ledgerly.http`](http/ledgerly.http) holds
@@ -42,24 +42,27 @@ the same requests for VS Code's REST Client. To stop everything: `docker compose
 
 ![Architecture of Ledgerly](assets/architecture.svg)
 
-- **`ledger-app`** is a modular monolith holding users, wallets, the ledger, idempotency keys and the outbox. A
-  transfer is a single database transaction: the entries and the event that announces them are saved together or
-  not at all.
-- **`notification-consumer`** is a separate service that reads events from Kafka and writes notifications. If it is
-  down, transfers continue and the notifications arrive when it is back.
-- **PostgreSQL** is the source of truth; **Kafka** carries events from the outbox to the consumer.
-- **`assistant`** is a Python service with an LLM agent. It calls `ledger-app`'s REST API with the user's own token
-  and keeps its conversations in SQLite.
+- **`ledger-app`** is a modular monolith holding users, wallets, the ledger, idempotency keys, the outbox and the
+  notifications. A transfer is a single database transaction: the entries and the event that announces them are
+  saved together or not at all.
+- It is one image that runs in two **roles**, set with `LEDGERLY_ROLES`. **api** instances serve the REST API and
+  hold no background work, so they can be added freely behind **nginx**. The **worker** publishes the outbox to
+  Kafka, writes a notification for each transfer event and runs the scheduled jobs. Compose starts two api instances
+  and one worker; in development one process runs both roles. If the worker is down, transfers continue and the
+  notifications arrive when it is back.
+- **PostgreSQL** is the source of truth; **Kafka** carries events from the outbox to the notifications.
+- **`assistant`** is a Python service with an LLM agent. It calls the REST API with the user's own token and keeps
+  its conversations in SQLite.
 
 When someone sends money:
 
 ```mermaid
 sequenceDiagram
     participant C as Client
-    participant A as ledger-app
+    participant A as api
     participant DB as PostgreSQL
+    participant W as worker
     participant K as Kafka
-    participant N as notification-consumer
 
     C->>A: POST /v1/transfers (with an Idempotency-Key)
     A->>DB: claim the key
@@ -69,8 +72,9 @@ sequenceDiagram
     A->>DB: save "transfer completed" in the outbox
     A->>DB: keep the response with the key
     A-->>C: the transfer, COMPLETED
-    A->>K: the relay publishes the event
-    K->>N: one notification for the receiving wallet
+    W->>DB: the relay reads the outbox
+    W->>K: and publishes the event
+    K->>W: the worker writes one notification for the receiving wallet
 ```
 
 ## How it stays correct
@@ -84,7 +88,7 @@ sequenceDiagram
   result instead of moving money twice.
 - **No lost events.** Each transfer writes exactly one event in its own transaction, published to Kafka afterwards
   (transactional outbox).
-- **No duplicate notifications.** The consumer remembers which events it has already handled.
+- **No duplicate notifications.** The worker remembers which events it has already handled.
 - **Private wallets.** Users can only see and spend from their own wallets.
 
 Each of these is backed by integration tests against real PostgreSQL and Kafka (Testcontainers): 200 threads sending
@@ -110,11 +114,10 @@ need an `Idempotency-Key` header. Errors are RFC 9457 problem details. The full 
 
 ```bash
 docker compose up -d --wait                  # PostgreSQL and Kafka
-./gradlew :ledger-app:bootRun                # the app on :8080
-./gradlew :notification-consumer:bootRun     # the consumer on :8082
+./gradlew :ledger-app:bootRun                # the app on :8080, both roles in one process
 
 ./gradlew build                              # all checks and tests
-scripts/smoke-test.sh                        # end-to-end check of a running system
+scripts/smoke-test.sh                        # end-to-end check of the system started by --profile full
 ```
 
 Settings live in each application's `application.yaml`. For anything beyond a local demo, set your own
@@ -169,18 +172,17 @@ signed-in user. To use another model, change `LLM_BASE_URL`, `LLM_MODEL` and `LL
 ## Tech stack
 
 Java 25, Spring Boot 4, Python with FastAPI, PostgreSQL, Kafka, Spring Security with JWT, JUnit 5, Testcontainers,
-ArchUnit, jqwik, k6, OpenTelemetry with Grafana, Docker Compose, GitHub Actions.
+ArchUnit, jqwik, k6, OpenTelemetry with Grafana, nginx, Docker Compose, GitHub Actions.
 
 ## Project layout
 
 | Directory | Contents |
 |---|---|
-| [`ledger-app`](ledger-app) | The main application |
-| [`notification-consumer`](notification-consumer) | The notification service |
-| [`ledger-contracts`](ledger-contracts) | Event types shared by both applications |
+| [`ledger-app`](ledger-app) | The application |
+| [`ledger-contracts`](ledger-contracts) | Event types, and the sample events their tests check against |
 | [`assistant`](assistant) | The chat assistant and its MCP server (Python) |
 | [`http`](http) | Sample requests |
-| [`infra`](infra), [`perf`](perf), [`scripts`](scripts) | Database setup and Grafana dashboard, load tests, demo and helper scripts |
+| [`infra`](infra), [`perf`](perf), [`scripts`](scripts) | nginx and Grafana settings, load tests, demo and helper scripts |
 
 ## Limitations
 
