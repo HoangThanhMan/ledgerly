@@ -6,6 +6,8 @@ import dev.ledgerly.identity.Caller;
 import dev.ledgerly.shared.problem.ProblemException;
 import dev.ledgerly.shared.problem.ProblemResponses;
 import dev.ledgerly.shared.problem.ProblemType;
+import dev.ledgerly.shared.runtime.AppRole;
+import dev.ledgerly.shared.runtime.RunsIn;
 import dev.ledgerly.wallet.internal.application.TransferResult.BalanceLimitExceeded;
 import dev.ledgerly.wallet.internal.application.TransferResult.Completed;
 import dev.ledgerly.wallet.internal.application.TransferResult.CurrencyMismatch;
@@ -35,6 +37,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
 @Tag(name = ApiDocumentation.TRANSFERS, description = "Move money between two wallets.")
+@RunsIn(AppRole.API)
 @RestController
 @RequestMapping("/v1/transfers")
 class TransferController {

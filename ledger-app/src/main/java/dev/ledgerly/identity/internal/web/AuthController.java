@@ -6,6 +6,8 @@ import dev.ledgerly.identity.internal.application.UserService;
 import dev.ledgerly.shared.problem.ProblemException;
 import dev.ledgerly.shared.problem.ProblemResponses;
 import dev.ledgerly.shared.problem.ProblemType;
+import dev.ledgerly.shared.runtime.AppRole;
+import dev.ledgerly.shared.runtime.RunsIn;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -19,6 +21,7 @@ import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
 @Tag(name = "Authentication", description = "Sign up, and sign in for an access token.")
+@RunsIn(AppRole.API)
 @RestController
 @RequestMapping("/v1/auth")
 class AuthController {

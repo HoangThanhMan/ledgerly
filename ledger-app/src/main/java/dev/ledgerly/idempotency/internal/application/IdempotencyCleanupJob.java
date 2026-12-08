@@ -1,6 +1,8 @@
 package dev.ledgerly.idempotency.internal.application;
 
 import dev.ledgerly.idempotency.internal.persistence.IdempotencyKeyRepository;
+import dev.ledgerly.shared.runtime.AppRole;
+import dev.ledgerly.shared.runtime.RunsIn;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
@@ -14,6 +16,7 @@ import org.springframework.stereotype.Component;
  * run of this job removes it. Several application instances may run the job at the same time, each batch skips the
  * rows another instance is deleting.
  */
+@RunsIn(AppRole.WORKER)
 @Component
 class IdempotencyCleanupJob {
 

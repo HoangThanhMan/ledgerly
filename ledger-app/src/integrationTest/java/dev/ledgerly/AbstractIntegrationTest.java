@@ -11,10 +11,12 @@ import org.springframework.context.annotation.Import;
  *
  * <p>Spring caches contexts by configuration, so subclasses that add no configuration of their own share one context.
  * A subclass with its own configuration (e.g. {@code @MockitoBean}) gets a new context, but still shares the
- * containers through {@link TestcontainersConfiguration}. *
+ * containers through {@link TestcontainersConfiguration}.
+ *
  * <p>The outbox relay is not scheduled. Contexts stay cached, and so alive, for the whole test run: a relay in each
  * would publish the events of whichever test happens to be running. Tests that are about the relay call it
- * directly, and the one test of the scheduler cancels its relay when it is done.
+ * directly, and the one test of the scheduler cancels its relay when it is done. For the same reason the
+ * notifications listener does not start: only the notifications tests start it, in a context of their own.
  *
  * <p>Passwords are hashed with the cheapest BCrypt cost: tests sign up hundreds of users, and at the production cost
  * hashing alone would take tens of seconds.
@@ -24,7 +26,11 @@ import org.springframework.context.annotation.Import;
  */
 @SpringBootTest(
         webEnvironment = WebEnvironment.RANDOM_PORT,
-        properties = {"ledgerly.outbox.relay.enabled=false", "ledgerly.security.password.bcrypt-strength=4"})
+        properties = {
+            "ledgerly.outbox.relay.enabled=false",
+            "spring.kafka.listener.auto-startup=false",
+            "ledgerly.security.password.bcrypt-strength=4"
+        })
 @AutoConfigureRestTestClient
 @Import(TestcontainersConfiguration.class)
 public abstract class AbstractIntegrationTest {}

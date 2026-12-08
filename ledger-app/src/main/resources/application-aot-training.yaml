@@ -16,6 +16,9 @@ spring:
     admin:
       # Creating the topics would wait for a broker.
       auto-create: false
+    listener:
+      # The notifications listener would wait for a broker.
+      auto-startup: false
 
 ledgerly:
   outbox:
