@@ -1,6 +1,7 @@
 package dev.ledgerly.identity;
 
 import static dev.ledgerly.wallet.WalletApiDriver.expectProblem;
+import static org.assertj.core.api.Assertions.assertThat;
 
 import com.nimbusds.jose.jwk.source.ImmutableSecret;
 import com.nimbusds.jose.proc.SecurityContext;
@@ -111,6 +112,23 @@ class SecurityIT extends AbstractIntegrationTest {
         client.get().uri("/actuator/health").exchange().expectStatus().isOk();
         client.get().uri("/v3/api-docs").exchange().expectStatus().isOk();
         client.get().uri("/v3/api-docs.yaml").exchange().expectStatus().isOk();
+    }
+
+    /** The API has no pages of its own: its address leads to the API document, where a visitor can try it. */
+    @Test
+    void rootRedirectsToSwaggerUi() {
+        client.get()
+                .uri("/")
+                .exchange()
+                .expectStatus()
+                .isFound()
+                .expectHeader()
+                .value(HttpHeaders.LOCATION, location -> assertThat(location).endsWith("/swagger-ui.html"));
+    }
+
+    @Test
+    void formerPagesAreGone() {
+        expectProblem(client.get().uri("/wallet.html").exchange(), HttpStatus.UNAUTHORIZED, "unauthenticated");
     }
 
     private static RestTestClient.ResponseSpec readSomeWallet(RestTestClient client) {
