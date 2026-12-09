@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # A short tour of the API, printed step by step: sign up, open two wallets, deposit, transfer, retry the transfer
-# with the same Idempotency-Key, and read the notification the worker wrote for the receiving wallet.
+# with the same Idempotency-Key, read the notification the worker wrote for the receiving wallet, then create a
+# merchant, add a member, call the API with a merchant's API key and revoke it.
 #
 #   docker compose --profile full up -d --wait
 #   scripts/demo.sh
@@ -21,6 +22,13 @@ api() {
 }
 post() { api -X POST "$API$1" -H 'Content-Type: application/json' "${@:2}"; }
 get() { api "$API$1" "${@:2}"; }
+put() { api -X PUT "$API$1" -H 'Content-Type: application/json' "${@:2}"; }
+signup() {
+  local email="demo-$(key)@example.com"
+  post /v1/auth/register -d "{\"email\":\"$email\",\"password\":\"$PASSWORD\"}" >/dev/null
+  echo "$email"
+}
+login() { post /v1/auth/login -d "{\"email\":\"$1\",\"password\":\"$PASSWORD\"}" | jq -r .accessToken; }
 key() { cat /proc/sys/kernel/random/uuid; }
 psql() { docker compose -p "$COMPOSE_PROJECT" exec -T postgres psql -U ledgerly -d ledger -At "$@"; }
 vnd() { printf "%'d VND" "$1" 2>/dev/null || printf '%s VND' "$1"; }
@@ -29,10 +37,9 @@ show() { printf '   %s\n' "$@"; }
 balance() { get "/v1/wallets/$1" | jq -r .balance; }
 
 say "Sign up and sign in"
-EMAIL="demo-$(key)@example.com"
 PASSWORD=demo-password-1
-post /v1/auth/register -d "{\"email\":\"$EMAIL\",\"password\":\"$PASSWORD\"}" >/dev/null
-TOKEN=$(post /v1/auth/login -d "{\"email\":\"$EMAIL\",\"password\":\"$PASSWORD\"}" | jq -r .accessToken)
+EMAIL=$(signup)
+TOKEN=$(login "$EMAIL")
 show "user $EMAIL"
 
 say "Open two wallets"
@@ -72,5 +79,35 @@ for _ in $(seq 30); do
 done
 [ -n "$message" ] || { echo "no notification for wallet B after 30 s" >&2; exit 1; }
 show "$message"
+
+say "Create a merchant and act for it"
+merchant=$(post /v1/merchants -d '{"name":"Demo shop"}')
+M=$(jq -r .id <<<"$merchant")
+show "merchant $M on plan $(jq -r .plan <<<"$merchant"), you are its $(jq -r .role <<<"$merchant")"
+TOKEN=$(post /v1/auth/switch-merchant -d "{\"merchantId\":\"$M\"}" | jq -r .accessToken)
+
+say "Add a second user as STAFF"
+STAFF=$(signup)
+post "/v1/merchants/$M/members" -d "{\"email\":\"$STAFF\",\"role\":\"STAFF\"}" >/dev/null
+get "/v1/merchants/$M/members" | jq -r '.items[] | "   \(.role) \(.email)"'
+
+say "Create an API key and call the API with it"
+created=$(post "/v1/merchants/$M/api-keys" -d '{"name":"demo server","scopes":["payments:read"]}')
+API_KEY=$(jq -r .key <<<"$created")
+show "key ldg_$(jq -r .prefix <<<"$created")_... (the secret is shown once)"
+show "with the key, the current merchant is $(curl -sS --fail-with-body -H "Authorization: ApiKey $API_KEY" \
+  "$API/v1/merchants/current" | jq -r .name)"
+
+say "Revoke the key"
+api -X DELETE "$API/v1/merchants/$M/api-keys/$(jq -r .id <<<"$created")"
+status=$(curl -sS -o /dev/null -w '%{http_code}' -H "Authorization: ApiKey $API_KEY" "$API/v1/merchants/current")
+show "the revoked key now gets HTTP $status"
+[ "$status" = 401 ] || { echo "the revoked key was not refused" >&2; exit 1; }
+
+say "An operator puts the merchant on the PRO plan"
+OPERATOR=$(signup)
+psql -c "UPDATE users SET role = 'OPS' WHERE email = '$OPERATOR'" >/dev/null
+TOKEN=$(login "$OPERATOR")
+show "merchant $M is on plan $(put "/v1/merchants/$M/plan" -d '{"plan":"PRO"}' | jq -r .plan)"
 
 printf '\nDone. Swagger UI: %s/swagger-ui.html\n' "$API"
