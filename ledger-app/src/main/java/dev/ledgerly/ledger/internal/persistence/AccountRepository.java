@@ -41,6 +41,14 @@ public class AccountRepository {
                 .single();
     }
 
+    public AccountView insertMerchantPayout(Currency currency) {
+        return jdbc.sql("INSERT INTO accounts (type, currency) VALUES ('MERCHANT_PAYOUT', :currency) RETURNING "
+                        + VIEW_COLUMNS)
+                .param("currency", currency.getCurrencyCode())
+                .query(AccountRepository::toView)
+                .single();
+    }
+
     /** User wallets of the owner, oldest first. Served by the partial index {@code accounts_owner_id}. */
     public List<AccountView> findOwnedBy(UUID ownerId) {
         return jdbc.sql("SELECT " + VIEW_COLUMNS + " FROM accounts WHERE owner_id = :owner AND type = 'USER_WALLET'"

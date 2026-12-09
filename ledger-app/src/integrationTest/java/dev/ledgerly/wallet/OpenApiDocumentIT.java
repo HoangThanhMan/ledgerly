@@ -39,7 +39,19 @@ class OpenApiDocumentIT extends AbstractIntegrationTest {
             "GET /v1/transfers/{id}",
             "POST /v1/admin/deposits",
             "POST /v1/auth/register",
-            "POST /v1/auth/login");
+            "POST /v1/auth/login",
+            "POST /v1/auth/switch-merchant",
+            "POST /v1/merchants",
+            "GET /v1/merchants",
+            "GET /v1/merchants/current",
+            "GET /v1/merchants/{merchantId}",
+            "GET /v1/merchants/{merchantId}/members",
+            "POST /v1/merchants/{merchantId}/members",
+            "DELETE /v1/merchants/{merchantId}/members/{userId}",
+            "PUT /v1/merchants/{merchantId}/plan",
+            "POST /v1/merchants/{merchantId}/api-keys",
+            "GET /v1/merchants/{merchantId}/api-keys",
+            "DELETE /v1/merchants/{merchantId}/api-keys/{keyId}");
 
     private static final List<String> MONEY_MOVING_PATHS = List.of("/v1/transfers", "/v1/admin/deposits");
 
@@ -96,7 +108,19 @@ class OpenApiDocumentIT extends AbstractIntegrationTest {
                         "getTransfer",
                         "createDeposit",
                         "register",
-                        "login");
+                        "login",
+                        "switchMerchant",
+                        "createMerchant",
+                        "listMerchants",
+                        "currentMerchant",
+                        "getMerchant",
+                        "listMembers",
+                        "addMember",
+                        "removeMember",
+                        "changePlan",
+                        "createApiKey",
+                        "listApiKeys",
+                        "revokeApiKey");
     }
 
     @Test

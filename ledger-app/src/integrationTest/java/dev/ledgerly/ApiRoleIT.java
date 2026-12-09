@@ -29,8 +29,10 @@ class ApiRoleIT {
     void hasTheControllersAndNoListenerOrScheduledTask() {
         assertThat(RoleBeans.controllers(context))
                 .containsExactly(
+                        "ApiKeyController",
                         "AuthController",
                         "DepositController",
+                        "MerchantController",
                         "RootRedirectController",
                         "TransferController",
                         "WalletController");
