@@ -130,7 +130,23 @@ class SchemaConstraintsIT extends AbstractIntegrationTest {
 
     @Test
     void negativeBalanceIsRejected() {
-        assertCheckViolation(() -> insertAccount("USER_WALLET", null, "VND", -1, false), "balance_non_negative");
+        // available_non_negative (balance - held >= 0) implies balance_non_negative and is the one reported.
+        assertCheckViolation(() -> insertAccount("USER_WALLET", null, "VND", -1, false), "available_non_negative");
+    }
+
+    @Test
+    void negativeHeldAmountIsRejected() throws SQLException {
+        UUID wallet = createWallet();
+
+        assertCheckViolation(() -> execute("UPDATE accounts SET held = -1 WHERE id = ?", wallet), "held_non_negative");
+    }
+
+    @Test
+    void holdingMoreThanTheBalanceIsRejected() throws SQLException {
+        UUID wallet = createWallet();
+
+        assertCheckViolation(
+                () -> execute("UPDATE accounts SET held = 1 WHERE id = ?", wallet), "available_non_negative");
     }
 
     @Test

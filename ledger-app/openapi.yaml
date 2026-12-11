@@ -2857,6 +2857,11 @@ components:
       type: object
       description: A wallet and its current balance.
       properties:
+        available:
+          type: string
+          description: "What the wallet may spend: the balance less what is held.\
+            \ A string holding a non-negative integer in the minor unit of the currency."
+          example: "300000"
         balance:
           type: string
           description: "Current balance, as a string holding a non-negative integer\
@@ -2870,6 +2875,12 @@ components:
           type: string
           description: ISO 4217 code of the wallet's currency.
           example: VND
+        held:
+          type: string
+          description: Part of the balance held for payments that are not decided
+            yet. It may not be spent. A string holding a non-negative integer in the
+            minor unit of the currency.
+          example: "50000"
         id:
           type: string
           format: uuid

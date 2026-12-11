@@ -13,13 +13,13 @@ import org.jspecify.annotations.Nullable;
 import org.springframework.jdbc.core.simple.JdbcClient;
 
 /**
- * Checks the ledger invariants I1–I4 with the statements of {@code scripts/invariants.sql}, the same file that is
+ * Checks the ledger invariants I1–I4 and the hold invariants H1–H2 with the statements of {@code scripts/invariants.sql}, the same file that is
  * run by hand after load tests.
  */
 public final class InvariantChecker {
 
     private static final String SCRIPT = "scripts/invariants.sql";
-    private static final Pattern INVARIANT_HEADER = Pattern.compile("^-- (I\\d+):.*");
+    private static final Pattern INVARIANT_HEADER = Pattern.compile("^-- ([A-Z]\\d+):.*");
 
     private final JdbcClient jdbc;
     private final Map<String, String> statements;
@@ -29,7 +29,7 @@ public final class InvariantChecker {
         this.statements = parse(read(locateScript()));
     }
 
-    /** The rows that violate each invariant, keyed by invariant ({@code I1}, {@code I2}, …). Empty if sound. */
+    /** The rows that violate each invariant, keyed by invariant ({@code I1}, …, {@code H1}, …). Empty if sound. */
     public Map<String, List<Map<String, @Nullable Object>>> violations() {
         Map<String, List<Map<String, @Nullable Object>>> violations = new LinkedHashMap<>();
         statements.forEach((invariant, sql) -> {
@@ -41,7 +41,7 @@ public final class InvariantChecker {
         return violations;
     }
 
-    /** One statement per invariant: the lines from an {@code -- I<n>:} comment up to the terminating semicolon. */
+    /** One statement per invariant: the lines from an {@code -- I<n>:} or {@code -- H<n>:} comment up to the terminating semicolon. */
     static Map<String, String> parse(List<String> lines) {
         Map<String, String> statements = new LinkedHashMap<>();
         @Nullable String invariant = null;

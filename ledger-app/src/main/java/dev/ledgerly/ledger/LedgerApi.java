@@ -1,5 +1,6 @@
 package dev.ledgerly.ledger;
 
+import dev.ledgerly.shared.Money;
 import java.util.Currency;
 import java.util.List;
 import java.util.Optional;
@@ -36,6 +37,33 @@ public interface LedgerApi {
      * @param olderThan id of the last entry of the previous page, or {@code null} for the first page
      */
     List<EntryView> history(UUID accountId, @Nullable Long olderThan, int limit);
+
+    /**
+     * Sets {@code amount} aside in the account for the business object {@code reference}: the balance stays, but the
+     * money may no longer be spent. Writes no entries.
+     *
+     * @throws IllegalArgumentException if the amount is not positive
+     * @throws org.springframework.dao.DuplicateKeyException if a hold for this reference already exists
+     */
+    HoldResult placeHold(UUID accountId, Money amount, UUID reference);
+
+    /**
+     * Gives the money of the active hold for {@code reference} back to its account.
+     *
+     * @return whether this call released it: false if the hold was already captured or released
+     * @throws IllegalArgumentException if there is no hold for this reference
+     */
+    boolean releaseHold(UUID reference);
+
+    /**
+     * Closes the active hold for {@code reference} and posts {@code request} in the same database transaction. The
+     * held amount is freed first, so the postings may spend it. They must take exactly the held amount out of the
+     * held account.
+     *
+     * @throws IllegalArgumentException if there is no hold for this reference, or the postings do not debit the held
+     *     account by the held amount
+     */
+    CaptureResult captureHold(UUID reference, PostingRequest request);
 
     Optional<TransactionView> findTransaction(UUID transactionId);
 }

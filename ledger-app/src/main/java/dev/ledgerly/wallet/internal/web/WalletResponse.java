@@ -19,6 +19,18 @@ record WalletResponse(
                 example = "350000")
         String balance,
 
+        @Schema(
+                description = "Part of the balance held for payments that are not decided yet. It may not be spent."
+                        + " A string holding a non-negative integer in the minor unit of the currency.",
+                example = "50000")
+        String held,
+
+        @Schema(
+                description = "What the wallet may spend: the balance less what is held. A string holding a"
+                        + " non-negative integer in the minor unit of the currency.",
+                example = "300000")
+        String available,
+
         @Schema(description = "When the wallet was opened.") Instant createdAt) {
 
     static WalletResponse from(AccountView wallet) {
@@ -26,6 +38,8 @@ record WalletResponse(
                 wallet.id(),
                 ApiFormats.currency(wallet.balance()),
                 ApiFormats.amount(wallet.balance()),
+                ApiFormats.amount(wallet.held()),
+                ApiFormats.amount(wallet.available()),
                 wallet.createdAt());
     }
 }

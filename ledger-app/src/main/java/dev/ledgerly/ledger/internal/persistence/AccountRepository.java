@@ -21,7 +21,7 @@ import org.springframework.stereotype.Repository;
 @Repository
 public class AccountRepository {
 
-    private static final String VIEW_COLUMNS = "id, type, currency, balance, owner_id, created_at";
+    private static final String VIEW_COLUMNS = "id, type, currency, balance, held, owner_id, created_at";
 
     /** SQLSTATE that PostgreSQL raises when {@code lock_timeout} runs out. */
     private static final String LOCK_NOT_AVAILABLE = "55P03";
@@ -90,11 +90,14 @@ public class AccountRepository {
                 .query(String.class)
                 .single();
         try {
-            return jdbc.sql("SELECT id, currency, balance, allow_negative FROM accounts WHERE id = ANY (:ids)"
+            return jdbc.sql("SELECT id, currency, balance, held, allow_negative FROM accounts WHERE id = ANY (:ids)"
                             + " ORDER BY id FOR NO KEY UPDATE")
                     .param("ids", ids.toArray(UUID[]::new))
                     .query((rs, row) -> new Account(
-                            rs.getObject("id", UUID.class), money(rs, "balance"), rs.getBoolean("allow_negative")))
+                            rs.getObject("id", UUID.class),
+                            money(rs, "balance"),
+                            money(rs, "held"),
+                            rs.getBoolean("allow_negative")))
                     .list();
         } catch (UncategorizedSQLException e) {
             // Spring does not translate this PostgreSQL state into its lock exceptions.
@@ -117,11 +120,23 @@ public class AccountRepository {
         }
     }
 
+    /** Adds {@code delta} to what the account holds. The caller has locked the account. */
+    public void addHeld(UUID id, long delta) {
+        int updated = jdbc.sql("UPDATE accounts SET held = held + :delta WHERE id = :id")
+                .param("delta", delta)
+                .param("id", id)
+                .update();
+        if (updated != 1) {
+            throw new IllegalStateException("account " + id + " vanished while changing its holds");
+        }
+    }
+
     private static AccountView toView(ResultSet rs, int row) throws SQLException {
         return new AccountView(
                 rs.getObject("id", UUID.class),
                 AccountType.valueOf(rs.getString("type")),
                 money(rs, "balance"),
+                money(rs, "held"),
                 rs.getObject("owner_id", UUID.class),
                 rs.getObject("created_at", OffsetDateTime.class).toInstant());
     }
