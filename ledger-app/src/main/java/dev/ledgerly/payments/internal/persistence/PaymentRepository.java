@@ -36,6 +36,9 @@ public class PaymentRepository {
             Instant createdAt,
             @Nullable Instant decidedAt) {}
 
+    /** A payment locked in a waiting status, and whether the deadline of that status has passed. */
+    public record Locked(PaymentRow payment, boolean overdue) {}
+
     /** A payment past its deadline, and the status it is stuck in. */
     public record Overdue(UUID id, PaymentStatus status) {}
 
@@ -89,11 +92,13 @@ public class PaymentRepository {
      *
      * @return the payment, or empty if it does not exist or is in another status
      */
-    public Optional<PaymentRow> lockIn(UUID id, PaymentStatus expected) {
-        return jdbc.sql("SELECT " + COLUMNS + " FROM payments WHERE id = :id AND status = :status FOR NO KEY UPDATE")
+    public Optional<Locked> lockIn(UUID id, PaymentStatus expected) {
+        return jdbc.sql("SELECT " + COLUMNS + ", coalesce(CASE status WHEN 'PENDING_RISK' THEN risk_deadline"
+                        + " WHEN 'IN_REVIEW' THEN review_deadline END < now(), false) AS overdue"
+                        + " FROM payments WHERE id = :id AND status = :status FOR NO KEY UPDATE")
                 .param("id", id)
                 .param("status", expected.name())
-                .query(PaymentRepository::toRow)
+                .query((rs, row) -> new Locked(toRow(rs, row), rs.getBoolean("overdue")))
                 .optional();
     }
 

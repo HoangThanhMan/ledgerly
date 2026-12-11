@@ -1,6 +1,7 @@
 package dev.ledgerly.payments;
 
 import static dev.ledgerly.wallet.WalletApiDriver.body;
+import static dev.ledgerly.wallet.WalletApiDriver.expectProblem;
 import static java.util.Objects.requireNonNull;
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -172,6 +173,80 @@ class PaymentApiIT extends AbstractIntegrationTest {
                 .containsEntry("status", "DECLINED")
                 .containsEntry("declineReason", "review-expired");
         assertThat(walletOf(wallet)).containsEntry("available", "5000000");
+    }
+
+    /**
+     * A worker that was down past the deadline screens the waiting payments when it comes back, often before the
+     * sweeper runs. A payment past its deadline must still be declined: an undecided payment never goes through.
+     */
+    @Test
+    void screeningAfterTheDeadlineDeclinesInsteadOfApproving() {
+        UUID wallet = wallets.openWalletWith(1_000_000);
+        UUID payment = idOf(pay(UUID.randomUUID().toString(), wallet, SMALL));
+        jdbc.sql("UPDATE payments SET risk_deadline = now() - interval '1 second' WHERE id = :id")
+                .param("id", payment)
+                .update();
+
+        jobs.screenPending();
+
+        assertThat(get(asCustomer, payment))
+                .containsEntry("status", "DECLINED")
+                .containsEntry("declineReason", "risk-timeout");
+        assertThat(walletOf(wallet)).containsEntry("balance", "1000000").containsEntry("available", "1000000");
+        assertThat(invariants.violations()).isEmpty();
+    }
+
+    /**
+     * A payment that no decision can be applied to, here because its hold was closed behind its back, is first in
+     * both queues. The jobs must log it and go on: the payments behind it are still decided.
+     */
+    @Test
+    void aPaymentThatCannotBeDecidedDoesNotHoldUpTheOthers() {
+        UUID wallet = wallets.openWalletWith(1_000_000);
+        UUID broken = idOf(pay(UUID.randomUUID().toString(), wallet, SMALL));
+        UUID late = idOf(pay(UUID.randomUUID().toString(), wallet, SMALL));
+        UUID onTime = idOf(pay(UUID.randomUUID().toString(), wallet, SMALL));
+        jdbc.sql("UPDATE holds SET status = 'RELEASED', closed_at = now() WHERE reference = :id")
+                .param("id", broken)
+                .update();
+        jdbc.sql("UPDATE payments SET risk_deadline = now() - interval '1 hour' WHERE id = :id")
+                .param("id", broken)
+                .update();
+        jdbc.sql("UPDATE payments SET risk_deadline = now() - interval '1 minute' WHERE id = :id")
+                .param("id", late)
+                .update();
+        try {
+            jobs.declineOverdue();
+            jobs.screenPending();
+
+            assertThat(get(asCustomer, late)).containsEntry("status", "DECLINED");
+            assertThat(get(asCustomer, onTime)).containsEntry("status", "CAPTURED");
+            assertThat(get(asCustomer, broken)).containsEntry("status", "PENDING_RISK");
+        } finally {
+            // Mend it, so the ledger is whole again for the other tests; the sweeper then declines it.
+            jdbc.sql("UPDATE holds SET status = 'ACTIVE', closed_at = NULL WHERE reference = :id")
+                    .param("id", broken)
+                    .update();
+            jobs.declineOverdue();
+        }
+    }
+
+    @Test
+    void operatorCannotApproveAReviewPastItsDeadline() {
+        UUID wallet = wallets.openWalletWith(5_000_000);
+        UUID payment = idOf(pay(UUID.randomUUID().toString(), wallet, LARGE));
+        jobs.screenPending();
+        jdbc.sql("UPDATE payments SET review_deadline = now() - interval '1 second' WHERE id = :id")
+                .param("id", payment)
+                .update();
+
+        expectProblem(review(asOps(), payment, "APPROVE"), HttpStatus.CONFLICT, "payment-not-in-review");
+
+        assertThat(get(asCustomer, payment))
+                .containsEntry("status", "DECLINED")
+                .containsEntry("declineReason", "review-expired");
+        assertThat(walletOf(wallet)).containsEntry("balance", "5000000").containsEntry("available", "5000000");
+        assertThat(invariants.violations()).isEmpty();
     }
 
     @Test

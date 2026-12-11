@@ -6,6 +6,7 @@ import dev.ledgerly.ledger.Posting;
 import dev.ledgerly.ledger.PostingRequest;
 import dev.ledgerly.ledger.TransactionType;
 import dev.ledgerly.payments.internal.domain.Decision;
+import dev.ledgerly.payments.internal.domain.DeclineReason;
 import dev.ledgerly.payments.internal.domain.PaymentStatus;
 import dev.ledgerly.payments.internal.persistence.PaymentRepository;
 import dev.ledgerly.payments.internal.persistence.PaymentRepository.PaymentRow;
@@ -52,38 +53,51 @@ public class PaymentDecisions {
      * Applies the decision if the payment is still in the expected status, in one database transaction with the
      * money it moves.
      *
-     * @return whether it took effect: false if the payment does not exist or another decision came first
+     * <p>Once the deadline of that status has passed, the only decision left is to decline: a decision that comes
+     * late, such as screening by a worker that was down or an operator's approval in the moment before the sweeper
+     * runs, declines the payment for its timeout instead. An undecided payment never goes through.
+     *
+     * @return whether this decision took effect: false if the payment does not exist, another decision came first,
+     *     or the payment was declined for its deadline instead
      */
     @Transactional
     public boolean apply(UUID paymentId, PaymentStatus expected, Decision decision) {
         if (decision instanceof Decision.Review && expected != PaymentStatus.PENDING_RISK) {
             throw new IllegalArgumentException("only a payment being screened can go to review, not one " + expected);
         }
-        Optional<PaymentRow> locked = payments.lockIn(paymentId, expected);
+        Optional<PaymentRepository.Locked> locked = payments.lockIn(paymentId, expected);
         if (locked.isEmpty()) {
             return false;
         }
-        PaymentRow payment = locked.get();
-        PaymentStatus outcome = switch (decision) {
-            case Decision.Approve approve -> capture(payment);
-            case Decision.Decline decline -> {
-                if (!ledger.releaseHold(paymentId)) {
-                    throw new IllegalStateException(
-                            "payment " + paymentId + " was " + expected + " but its hold was no longer active");
-                }
-                payments.markDeclined(paymentId, decline.reason());
-                yield PaymentStatus.DECLINED;
+        PaymentRow payment = locked.get().payment();
+        if (locked.get().overdue() && !(decision instanceof Decision.Decline)) {
+            decline(payment, expected, DeclineReason.timedOut(expected));
+            return false;
+        }
+        switch (decision) {
+            case Decision.Approve approve -> {
+                capture(payment);
+                record(payment, expected, PaymentStatus.CAPTURED);
             }
+            case Decision.Decline decline -> decline(payment, expected, decline.reason());
             case Decision.Review review -> {
                 payments.markInReview(paymentId, Instant.now().plus(reviewTimeout));
-                yield PaymentStatus.IN_REVIEW;
+                record(payment, expected, PaymentStatus.IN_REVIEW);
             }
-        };
-        record(payment, expected, outcome);
+        }
         return true;
     }
 
-    private PaymentStatus capture(PaymentRow payment) {
+    private void decline(PaymentRow payment, PaymentStatus expected, DeclineReason reason) {
+        if (!ledger.releaseHold(payment.id())) {
+            throw new IllegalStateException(
+                    "payment " + payment.id() + " was " + expected + " but its hold was no longer active");
+        }
+        payments.markDeclined(payment.id(), reason);
+        record(payment, expected, PaymentStatus.DECLINED);
+    }
+
+    private void capture(PaymentRow payment) {
         UUID clearing =
                 ledger.clearingAccount(payment.merchantId(), payment.amount().currency());
         PostingRequest request = new PostingRequest(
@@ -92,18 +106,15 @@ public class PaymentDecisions {
                 List.of(
                         new Posting(payment.walletId(), payment.amount().negate()),
                         new Posting(clearing, payment.amount())));
-        return switch (ledger.captureHold(payment.id(), request)) {
-            case CaptureResult.Captured captured -> {
-                payments.markCaptured(payment.id(), captured.transactionId());
-                yield PaymentStatus.CAPTURED;
-            }
+        switch (ledger.captureHold(payment.id(), request)) {
+            case CaptureResult.Captured captured -> payments.markCaptured(payment.id(), captured.transactionId());
             // The payment row is locked in a waiting status, so its hold must be active and payable.
             case CaptureResult.HoldNotActive notActive ->
                 throw new IllegalStateException("payment " + payment.id() + " is waiting but its hold is closed");
             case CaptureResult.Rejected rejected ->
                 throw new IllegalStateException(
                         "capturing payment " + payment.id() + " was rejected by the ledger: " + rejected.reason());
-        };
+        }
     }
 
     /** Counts the transition, and how long a decided payment waited, once the transaction has committed. */

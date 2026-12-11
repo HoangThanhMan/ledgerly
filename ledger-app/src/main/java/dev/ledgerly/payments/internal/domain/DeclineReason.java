@@ -21,6 +21,15 @@ public enum DeclineReason {
         return code;
     }
 
+    /** The reason a payment waiting in {@code status} is declined with once its deadline has passed. */
+    public static DeclineReason timedOut(PaymentStatus status) {
+        return switch (status) {
+            case PENDING_RISK -> RISK_TIMEOUT;
+            case IN_REVIEW -> REVIEW_EXPIRED;
+            case CAPTURED, DECLINED -> throw new IllegalArgumentException("a " + status + " payment has no deadline");
+        };
+    }
+
     public static DeclineReason ofCode(String code) {
         for (DeclineReason reason : values()) {
             if (reason.code.equals(code)) {

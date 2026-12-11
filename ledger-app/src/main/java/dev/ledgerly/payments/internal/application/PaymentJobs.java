@@ -10,6 +10,8 @@ import dev.ledgerly.payments.internal.persistence.PaymentRepository.Overdue;
 import dev.ledgerly.payments.internal.persistence.PaymentRepository.PaymentRow;
 import dev.ledgerly.shared.runtime.AppRole;
 import dev.ledgerly.shared.runtime.RunsIn;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 
@@ -19,10 +21,15 @@ import org.springframework.stereotype.Component;
  * <p>Several worker instances may run these at once. They need no lock of their own: each decision goes through
  * {@link PaymentDecisions#apply}, so a payment two instances pick up is decided by whichever locks it first, and the
  * other one's decision has no effect.
+ *
+ * <p>Each payment is decided in a transaction of its own. One that fails, for a lock that timed out or for data that
+ * makes no sense, is logged and left for the next round; the payments behind it in the queue are still decided.
  */
 @RunsIn(AppRole.WORKER)
 @Component
 public class PaymentJobs {
+
+    private static final Logger log = LoggerFactory.getLogger(PaymentJobs.class);
 
     private final PaymentRepository payments;
     private final PaymentDecisions decisions;
@@ -58,8 +65,12 @@ public class PaymentJobs {
                     .map(merchant -> merchant.plan() == Merchants.Plan.PRO)
                     .orElse(false);
             Decision decision = limits.decide(payment.amount().amount(), paidPlan);
-            if (decisions.apply(payment.id(), PaymentStatus.PENDING_RISK, decision)) {
-                decided++;
+            try {
+                if (decisions.apply(payment.id(), PaymentStatus.PENDING_RISK, decision)) {
+                    decided++;
+                }
+            } catch (RuntimeException e) {
+                log.error("Could not screen payment {}", payment.id(), e);
             }
         }
         return decided;
@@ -74,11 +85,13 @@ public class PaymentJobs {
     public int declineOverdue() {
         int declined = 0;
         for (Overdue payment : payments.overdue(batchSize)) {
-            DeclineReason reason = payment.status() == PaymentStatus.PENDING_RISK
-                    ? DeclineReason.RISK_TIMEOUT
-                    : DeclineReason.REVIEW_EXPIRED;
-            if (decisions.apply(payment.id(), payment.status(), new Decision.Decline(reason))) {
-                declined++;
+            Decision decline = new Decision.Decline(DeclineReason.timedOut(payment.status()));
+            try {
+                if (decisions.apply(payment.id(), payment.status(), decline)) {
+                    declined++;
+                }
+            } catch (RuntimeException e) {
+                log.error("Could not decline overdue payment {}", payment.id(), e);
             }
         }
         return declined;
