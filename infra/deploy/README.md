@@ -19,13 +19,27 @@ the server, so the review step of a payment over the plan limit can only be show
 
 | | |
 |---|---|
-| Server | 2 vCPU, 4 GB RAM, Ubuntu 24.04 or similar. The memory limits add up to about 2.9 GB. |
+| Server | Ubuntu 24.04 with about 4 GB of memory or more: the memory limits add up to about 2.9 GB. The demo uses an ARM machine of Oracle Cloud's free tier (below). On an x86 server instead, set the repository variable `DEMO_ARCH` to `amd64`, so the image is built for x86. |
 | Domain | Its DNS on Cloudflare (a free plan is enough). |
 | GitHub | This repository, with an environment named `demo` holding the secrets below. |
 
 ## Setting up, once
 
 ### 1. The server
+
+#### On Oracle Cloud's free tier
+
+Create a compute instance with the shape `VM.Standard.A1.Flex` (Ampere, ARM), **1 OCPU and 6 GB of memory**, and
+the Canonical Ubuntu 24.04 image; paste the public half of your own SSH key. You log in as `ubuntu`.
+
+- Why so small: Oracle may reclaim a free instance that stays idle for a week, which means its CPU, network *and*
+  memory all below 20%. The demo barely uses the CPU, but on 6 GB its 2.9 GB keep the memory near half.
+- "Out of capacity" means the region has no free Ampere machine at the moment: try another availability domain, or
+  again later.
+- The instance's network lets in nothing but SSH, and Oracle's Ubuntu image has firewall rules of its own (iptables)
+  that do the same. Leave them as they are, and do not enable `ufw` there: Oracle advises against it on these images.
+
+#### On every server
 
 As root, install Docker Engine with the Compose plugin ([docs.docker.com/engine/install](https://docs.docker.com/engine/install/)),
 then make a user that does nothing but run the demo:
@@ -34,7 +48,7 @@ then make a user that does nothing but run the demo:
 adduser --disabled-password --gecos "" deploy
 usermod -aG docker deploy      # membership of docker is as good as root: keep this user's key for deploys only
 apt-get install -y jq          # for scripts/demo.sh
-ufw allow OpenSSH && ufw enable
+ufw allow OpenSSH && ufw enable   # not on Oracle Cloud, see above
 ```
 
 Turn off password logins (`PasswordAuthentication no` in `/etc/ssh/sshd_config`). On your own machine make a key pair
