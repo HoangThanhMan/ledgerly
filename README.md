@@ -213,6 +213,7 @@ ArchUnit, jqwik, k6, OpenTelemetry with Grafana, nginx, Docker Compose, GitHub A
 | [`assistant`](assistant) | The chat assistant and its MCP server (Python) |
 | [`http`](http) | Sample requests |
 | [`infra`](infra), [`perf`](perf), [`scripts`](scripts) | nginx and Grafana settings, load tests, demo and helper scripts |
+| [`infra/deploy`](infra/deploy) | The public demo on one server: setup, releases on tags, the nightly reset |
 
 ## Limitations
 

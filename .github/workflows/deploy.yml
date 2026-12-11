@@ -1,0 +1,100 @@
+name: Deploy demo
+
+# A release tag puts that release on the public demo server. Tag a commit of main that CI has passed.
+# Setting up the server and this workflow's secrets: infra/deploy/README.md.
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: read
+
+# One deploy at a time, and a deploy that has started is never cancelled halfway.
+concurrency:
+  group: deploy-demo
+  cancel-in-progress: false
+
+jobs:
+  image:
+    name: Image
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      packages: write
+    outputs:
+      image: ${{ steps.name.outputs.image }}
+    steps:
+      - uses: actions/checkout@v7
+
+      # The registry wants the owner in lower case.
+      - name: Name the image
+        id: name
+        env:
+          OWNER: ${{ github.repository_owner }}
+        run: echo "image=ghcr.io/${OWNER,,}/ledgerly:${GITHUB_REF_NAME}" >> "$GITHUB_OUTPUT"
+
+      - name: Build
+        env:
+          IMAGE: ${{ steps.name.outputs.image }}
+        run: >
+          docker build
+          --label "org.opencontainers.image.source=${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}"
+          --label "org.opencontainers.image.version=${GITHUB_REF_NAME}"
+          --label "org.opencontainers.image.revision=${GITHUB_SHA}"
+          --tag "$IMAGE" .
+
+      - name: Push
+        env:
+          IMAGE: ${{ steps.name.outputs.image }}
+          TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          echo "$TOKEN" | docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
+          docker push "$IMAGE"
+
+  deploy:
+    name: Deploy
+    needs: image
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment:
+      name: demo
+      url: ${{ vars.DEMO_URL }}
+    env:
+      TARGET: ${{ secrets.DEPLOY_USER }}@${{ secrets.DEPLOY_HOST }}
+    steps:
+      - uses: actions/checkout@v7
+
+      # The key is used for nothing but deploys. The server's host key is pinned, not learned on first contact.
+      - name: SSH key
+        env:
+          KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+          KNOWN_HOSTS: ${{ secrets.DEPLOY_KNOWN_HOSTS }}
+        run: |
+          install -m 700 -d ~/.ssh
+          printf '%s\n' "$KEY" > ~/.ssh/id_ed25519
+          chmod 600 ~/.ssh/id_ed25519
+          printf '%s\n' "$KNOWN_HOSTS" > ~/.ssh/known_hosts
+
+      # Only the files the server runs from, the demo and the invariants: no source code goes there, the application
+      # comes as the image.
+      - name: Copy the Compose files
+        run: >
+          tar -czf - compose.yaml compose.prod.yaml infra/nginx/nginx.prod.conf infra/deploy
+          scripts/demo.sh scripts/invariants.sql
+          | ssh "$TARGET" 'mkdir -p ledgerly && tar -xzf - -C ledgerly'
+
+      - name: Start the release
+        env:
+          IMAGE: ${{ needs.image.outputs.image }}
+        run: |
+          # shellcheck disable=SC2029 # the image name is meant to expand here, on the runner
+          ssh "$TARGET" "ledgerly/infra/deploy/release.sh '$IMAGE'"
+
+      # Through Cloudflare, as a visitor would come: this also checks the tunnel, which the server cannot.
+      - name: Health check through the public URL
+        env:
+          DEMO_URL: ${{ vars.DEMO_URL }}
+        run: >
+          curl --fail --silent --show-error --retry 12 --retry-delay 5 --retry-all-errors
+          "${DEMO_URL%/}/actuator/health"
