@@ -18,6 +18,9 @@ import org.springframework.context.annotation.Import;
  * directly, and the one test of the scheduler cancels its relay when it is done. For the same reason the
  * notifications listener does not start: only the notifications tests start it, in a context of their own.
  *
+ * <p>The payment jobs are not scheduled either, so a payment stays pending until a test screens or sweeps it by
+ * calling the jobs.
+ *
  * <p>Passwords are hashed with the cheapest BCrypt cost: tests sign up hundreds of users, and at the production cost
  * hashing alone would take tens of seconds.
  *
@@ -28,6 +31,7 @@ import org.springframework.context.annotation.Import;
         webEnvironment = WebEnvironment.RANDOM_PORT,
         properties = {
             "ledgerly.outbox.relay.enabled=false",
+            "ledgerly.payments.jobs.enabled=false",
             "spring.kafka.listener.auto-startup=false",
             "ledgerly.security.password.bcrypt-strength=4"
         })

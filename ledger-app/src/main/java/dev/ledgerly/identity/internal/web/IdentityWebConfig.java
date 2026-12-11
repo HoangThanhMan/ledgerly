@@ -11,5 +11,6 @@ class IdentityWebConfig implements WebMvcConfigurer {
     @Override
     public void addArgumentResolvers(List<HandlerMethodArgumentResolver> resolvers) {
         resolvers.add(new CallerArgumentResolver());
+        resolvers.add(new RequesterArgumentResolver());
     }
 }

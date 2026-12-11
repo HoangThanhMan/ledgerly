@@ -91,6 +91,18 @@ public enum ProblemType {
             "api-key-not-found",
             "API key not found",
             "This merchant has no API key with this id."),
+    PAYMENT_NOT_FOUND(
+            HttpStatus.NOT_FOUND,
+            "payment-not-found",
+            "Payment not found",
+            "No payment has this id, or the caller may not see it: only the customer who paid, the merchant paid"
+                    + " and platform operators may. The two cases get the same answer."),
+    PAYMENT_NOT_IN_REVIEW(
+            HttpStatus.CONFLICT,
+            "payment-not-in-review",
+            "Payment is not waiting for review",
+            "Only a payment in review can be approved or declined by an operator. This one was decided already, or"
+                    + " is still being screened."),
     INSUFFICIENT_FUNDS(
             HttpStatus.UNPROCESSABLE_CONTENT,
             "insufficient-funds",

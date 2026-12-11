@@ -21,6 +21,12 @@ public interface LedgerApi {
 
     Optional<AccountView> findAccount(UUID accountId);
 
+    /**
+     * The clearing account of the merchant, where its captured payments collect until they are settled. Opened the
+     * first time it is asked for.
+     */
+    UUID clearingAccount(UUID merchantId, Currency currency);
+
     UUID systemAccountId(SystemAccount account);
 
     /**

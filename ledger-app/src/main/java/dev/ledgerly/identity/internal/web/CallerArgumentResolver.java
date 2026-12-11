@@ -39,6 +39,11 @@ class CallerArgumentResolver implements HandlerMethodArgumentResolver {
             throw new IllegalStateException(
                     parameter.getExecutable() + " needs a signed-in caller, but the request has no access token");
         }
+        return callerOf(token);
+    }
+
+    /** The caller a verified access token names. */
+    static Caller callerOf(JwtAuthenticationToken token) {
         // Every token this application issues has both. One without them was not issued here.
         Jwt jwt = token.getToken();
         String subject = requireNonNull(jwt.getSubject(), "access token has no subject");

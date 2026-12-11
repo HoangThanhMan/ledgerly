@@ -33,6 +33,7 @@ class ApiRoleIT {
                         "AuthController",
                         "DepositController",
                         "MerchantController",
+                        "PaymentController",
                         "RootRedirectController",
                         "TransferController",
                         "WalletController");

@@ -58,6 +58,21 @@ public class AccountRepository {
                 .list();
     }
 
+    /**
+     * The id of the clearing account with this code, opened if there is none. Two transactions that open it at the
+     * same time get the same account: the second waits on the unique code, then finds the first one's row.
+     */
+    public UUID findOrInsertClearing(String code, Currency currency) {
+        return jdbc.sql("INSERT INTO accounts (type, code, currency) VALUES ('CLEARING', :code, :currency)"
+                        + " ON CONFLICT (code) DO NOTHING RETURNING id")
+                .param("code", code)
+                .param("currency", currency.getCurrencyCode())
+                .query(UUID.class)
+                .optional()
+                .or(() -> findIdByCode(code))
+                .orElseThrow(() -> new IllegalStateException("clearing account " + code + " vanished"));
+    }
+
     public Optional<AccountView> findView(UUID id) {
         return jdbc.sql("SELECT " + VIEW_COLUMNS + " FROM accounts WHERE id = :id")
                 .param("id", id)

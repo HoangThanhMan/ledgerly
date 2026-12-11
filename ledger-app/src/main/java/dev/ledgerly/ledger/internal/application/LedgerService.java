@@ -88,6 +88,14 @@ class LedgerService implements LedgerApi {
     }
 
     @Override
+    @Transactional
+    public UUID clearingAccount(UUID merchantId, Currency currency) {
+        // One clearing account per merchant for now. Sharding it, to spread a busy merchant's captures over several
+        // rows, would add a shard number here.
+        return accounts.findOrInsertClearing("clearing:" + merchantId + ":0", currency);
+    }
+
+    @Override
     @Transactional(readOnly = true)
     public UUID systemAccountId(SystemAccount account) {
         return accounts.findIdByCode(account.code())
