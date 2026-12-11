@@ -10,6 +10,8 @@ import dev.ledgerly.payments.internal.application.PaymentDecisions;
 import dev.ledgerly.payments.internal.application.PaymentLookup;
 import dev.ledgerly.payments.internal.application.PaymentService;
 import dev.ledgerly.payments.internal.application.PaymentView;
+import dev.ledgerly.payments.internal.application.RefundResult;
+import dev.ledgerly.payments.internal.application.RefundService;
 import dev.ledgerly.payments.internal.domain.Decision;
 import dev.ledgerly.payments.internal.domain.DeclineReason;
 import dev.ledgerly.payments.internal.domain.PaymentStatus;
@@ -57,11 +59,14 @@ class PaymentController {
 
     private final PaymentService payments;
     private final PaymentDecisions decisions;
+    private final RefundService refunds;
     private final IdempotentRequests idempotent;
 
-    PaymentController(PaymentService payments, PaymentDecisions decisions, IdempotentRequests idempotent) {
+    PaymentController(
+            PaymentService payments, PaymentDecisions decisions, RefundService refunds, IdempotentRequests idempotent) {
         this.payments = payments;
         this.decisions = decisions;
+        this.refunds = refunds;
         this.idempotent = idempotent;
     }
 
@@ -205,6 +210,83 @@ class PaymentController {
                     ProblemType.PAYMENT_NOT_IN_REVIEW, "Payment " + id + " is " + payment.status() + ", not IN_REVIEW");
         }
         return PaymentResponse.from(payment);
+    }
+
+    @Operation(operationId = "refundPayment", summary = "Refund a payment", description = """
+            Gives `amount` back to the customer's wallet, from the merchant's clearing account. Only a `CAPTURED` \
+            payment can be refunded, in part or in full, as many times as needed while the refunds add up to the \
+            amount paid at most. Each refund is one database transaction: the payment's `refundedAmount` and the \
+            money move together.
+
+            The merchant paid may refund: a token that acts for it, or one of its API keys with the scope \
+            `payments:write`. So may platform operators. The customer who paid gets `forbidden`.
+
+            The call needs an `Idempotency-Key`: sending it again with the same key never refunds twice.""")
+    @ApiResponse(
+            responseCode = "201",
+            description = "The money is back in the wallet. Also the answer when the request is retried with the same"
+                    + " Idempotency-Key.",
+            content = @Content(mediaType = "application/json", schema = @Schema(implementation = RefundResponse.class)),
+            headers =
+                    @Header(
+                            name = IdempotentRequests.REPLAYED_HEADER,
+                            description = IdempotentRequests.REPLAYED_DOC,
+                            schema = @Schema(type = "string", allowableValues = "true")))
+    @ProblemResponses({
+        ProblemType.UNAUTHENTICATED,
+        ProblemType.FORBIDDEN,
+        ProblemType.PAYMENT_NOT_FOUND,
+        ProblemType.PAYMENT_NOT_CAPTURED,
+        ProblemType.REFUND_EXCEEDS_PAYMENT,
+        ProblemType.CURRENCY_MISMATCH,
+        ProblemType.IDEMPOTENCY_IN_PROGRESS,
+        ProblemType.IDEMPOTENCY_KEY_REUSED,
+        ProblemType.OVERLOADED
+    })
+    @PostMapping("/{id}/refunds")
+    ResponseEntity<String> refund(
+            Requester requester,
+            @Parameter(description = "Id of the payment to refund.") @PathVariable UUID id,
+            @Parameter(description = IdempotentRequests.KEY_DOC, example = "6f1c2d3e-4a5b-4c6d-8e7f-9a0b1c2d3e4f")
+                    @RequestHeader(IdempotentRequests.KEY_HEADER)
+                    @Pattern(regexp = IdempotentRequests.KEY_PATTERN, message = IdempotentRequests.KEY_MESSAGE) String idempotencyKey,
+            @Valid @RequestBody RefundRequest request,
+            HttpServletRequest http) {
+        // A user's keys are theirs, an API key's are its own: two keys of one merchant are two clients.
+        UUID scope = switch (requester) {
+            case Requester.User user -> user.caller().userId();
+            case Requester.MerchantKey key -> key.keyId();
+        };
+        return idempotent.execute(scope, idempotencyKey, http, request, null, () -> refund(requester, id, request));
+    }
+
+    private Reply refund(Requester requester, UUID id, RefundRequest request) {
+        return switch (refunds.refund(requester, id, request.money())) {
+            case RefundResult.Refunded refunded ->
+                new Reply.Created(refunded.refundId(), RefundResponse.from(refunded));
+            case RefundResult.PaymentNotFound notFound ->
+                new Reply.Rejected(
+                        new ProblemException(ProblemType.PAYMENT_NOT_FOUND, "Payment " + id + " does not exist"));
+            case RefundResult.NotTheMerchant notTheMerchant ->
+                new Reply.Rejected(
+                        new ProblemException(ProblemType.FORBIDDEN, "Only the merchant paid may refund payment " + id));
+            case RefundResult.MissingScope missing ->
+                new Reply.Rejected(
+                        new ProblemException(ProblemType.FORBIDDEN, "This API key lacks the scope " + missing.scope()));
+            case RefundResult.NotCaptured notCaptured ->
+                new Reply.Rejected(new ProblemException(
+                        ProblemType.PAYMENT_NOT_CAPTURED, "Payment " + id + " is " + notCaptured.status()));
+            case RefundResult.ExceedsPayment exceeds ->
+                new Reply.Rejected(new ProblemException(
+                        ProblemType.REFUND_EXCEEDS_PAYMENT,
+                        "Payment " + id + " has " + exceeds.left() + " left to refund, the refund asks for "
+                                + request.money()));
+            case RefundResult.CurrencyMismatch mismatch ->
+                new Reply.Rejected(new ProblemException(
+                        ProblemType.CURRENCY_MISMATCH,
+                        "Payment " + id + " is in " + mismatch.paymentCurrency().getCurrencyCode() + ", the refund in "
+                                + mismatch.refundCurrency().getCurrencyCode()));
+        };
     }
 
     private static PaymentView found(PaymentLookup lookup, UUID id) {

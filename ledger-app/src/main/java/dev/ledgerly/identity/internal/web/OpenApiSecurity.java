@@ -20,7 +20,8 @@ class OpenApiSecurity implements GlobalOpenApiCustomizer {
     private static final String BEARER = "bearerAuth";
     private static final String API_KEY = "apiKeyAuth";
     private static final Set<String> OPEN_PATHS = Set.of("/v1/auth/register", "/v1/auth/login");
-    private static final Set<String> FOR_API_KEYS = Set.of("/v1/merchants/current", "/v1/payments/{id}");
+    private static final Set<String> FOR_API_KEYS =
+            Set.of("/v1/merchants/current", "/v1/payments/{id}", "/v1/payments/{id}/refunds");
 
     static {
         // The caller comes from the access token, not from the request: it is no parameter of the operation.

@@ -129,6 +129,21 @@ public class PaymentRepository {
                 id);
     }
 
+    /**
+     * Adds a refund to the payment, if it is captured and the refunds stay within its amount. The update locks the
+     * payment row, so of two refunds racing on one payment the second waits, then sees the first one's total.
+     *
+     * @return whether the refund fits
+     */
+    public boolean addRefunded(UUID id, long amount) {
+        return jdbc.sql("UPDATE payments SET refunded_amount = refunded_amount + :amount"
+                                + " WHERE id = :id AND status = 'CAPTURED' AND refunded_amount + :amount <= amount")
+                        .param("amount", amount)
+                        .param("id", id)
+                        .update()
+                == 1;
+    }
+
     /** Payments waiting for screening, the ones closest to their deadline first. */
     public List<PaymentRow> pending(int limit) {
         return jdbc.sql("SELECT " + COLUMNS + " FROM payments WHERE status = 'PENDING_RISK'"

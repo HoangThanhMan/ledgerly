@@ -6,8 +6,8 @@
 ![PostgreSQL](https://img.shields.io/badge/PostgreSQL-18-336791)
 ![Kafka](https://img.shields.io/badge/Kafka-4-231F20)
 
-A wallet API on a double-entry ledger. Users open wallets, deposit demo money and send it to each other; every
-movement of money is a balanced set of ledger entries.
+A wallet and payments API on a double-entry ledger. Users open wallets, deposit demo money, send it to each other
+and pay merchants; merchants refund. Every movement of money is a balanced set of ledger entries.
 
 It is built so that money is never lost or created twice, even when many requests hit the same wallet at once, a
 client retries, or a server crashes halfway.
@@ -26,7 +26,8 @@ scripts/demo.sh
 The demo signs up a user, opens two wallets, deposits 500,000 VND, transfers 150,000 VND, sends the same transfer
 again with the same `Idempotency-Key` (it is replayed, no money moves), and prints the notification that the worker
 wrote from the transfer event. Then it creates a merchant, adds a member, calls the API with the merchant's API key,
-revokes the key, and lets an operator move the merchant to the PRO plan.
+revokes the key, pays the merchant and refunds part of the payment. Last, a payment over the plan's limit waits in
+review until an operator approves it.
 
 The API is documented at http://localhost:8080/swagger-ui.html, and [`http/ledgerly.http`](http/ledgerly.http) holds
 the same requests for VS Code's REST Client. To stop everything: `docker compose --profile full down`.
@@ -39,6 +40,10 @@ the same requests for VS Code's REST Client. To stop everything: `docker compose
 - **Notifications:** every transfer creates a notification for the receiving wallet, through Kafka.
 - **Merchants:** a user creates a merchant, adds members as OWNER or STAFF, and acts for it with a token switched to
   it. Its servers call the API with API keys that its owners create and revoke.
+- **Payments:** a customer pays a merchant from a wallet. The money is held at once, the payment is screened, then
+  captured for the merchant or given back. Payments over the merchant's plan limit wait for an operator; an
+  undecided payment is declined after its deadline, never let through.
+- **Refunds:** the merchant gives money back on a captured payment, in parts, never more than was paid.
 - **Assistant:** a chat assistant answers questions about your wallets. It can only read.
 
 ## Architecture
@@ -50,7 +55,8 @@ the same requests for VS Code's REST Client. To stop everything: `docker compose
   saved together or not at all.
 - It is one image that runs in two **roles**, set with `LEDGERLY_ROLES`. **api** instances serve the REST API and
   hold no background work, so they can be added freely behind **nginx**. The **worker** publishes the outbox to
-  Kafka, writes a notification for each transfer event and runs the scheduled jobs. Compose starts two api instances
+  Kafka, writes a notification for each transfer event and runs the scheduled jobs: it screens waiting payments and
+  declines the ones past their deadline. Compose starts two api instances
   and one worker; in development one process runs both roles. If the worker is down, transfers continue and the
   notifications arrive when it is back.
 - **PostgreSQL** is the source of truth; **Kafka** carries events from the outbox to the notifications.
@@ -85,6 +91,11 @@ sequenceDiagram
 - **Every transaction balances.** The entries of a ledger transaction sum to zero, and the database refuses any
   that do not. Entries are append-only.
 - **No double spending.** A wallet is locked while it is charged, and the database itself refuses a negative balance.
+- **Held money stays put.** A payment holds its amount: the balance keeps it, but it cannot be spent until the
+  payment is decided. The database refuses a balance below what is held.
+- **A payment is decided once.** Every change of a payment's status locks the payment in the status it expects, in
+  the same transaction as the money it moves. When an approval and the deadline race, exactly one wins; two
+  refunds that together exceed the payment cannot both go through.
 - **Balances match the ledger.** Every balance equals the sum of its entries, and all balances, system accounts
   included, sum to zero: money only moves, it never appears or vanishes.
 - **Safe retries.** Every request that moves money carries an `Idempotency-Key`. Sending it again returns the first
@@ -98,7 +109,9 @@ sequenceDiagram
   keys. Only a hash of each key's secret is stored.
 
 Each of these is backed by integration tests against real PostgreSQL and Kafka (Testcontainers): 200 threads sending
-money between the same few wallets, retries racing each other, and crashes at the worst moment. After those tests,
+money between the same few wallets, 200 payments from a wallet that can afford 50, decisions racing the deadline,
+retries racing each other, and crashes at the worst moment. Model-based tests run a thousand random sequences of
+payments, decisions, refunds and transfers against a simple model and compare every balance after every step. After those tests,
 and after every load test, a set of SQL queries checks that the ledger still holds every rule above.
 
 ## API
@@ -117,6 +130,10 @@ and after every load test, a set of SQL queries checks that the ledger still hol
 | `GET`, `POST`, `DELETE` | `/v1/merchants/{id}/members` | The members of a merchant |
 | `GET`, `POST`, `DELETE` | `/v1/merchants/{id}/api-keys` | The API keys of a merchant |
 | `PUT` | `/v1/merchants/{id}/plan` | Change a merchant's plan (operators only) |
+| `POST` | `/v1/payments` | Pay a merchant from one of my wallets (202: the money is held) |
+| `GET` | `/v1/payments/{id}?wait=2s` | A payment, waiting briefly for its decision |
+| `POST` | `/v1/payments/{id}/review` | Approve or decline a payment in review (operators only) |
+| `POST` | `/v1/payments/{id}/refunds` | Refund a captured payment, in full or in part |
 
 Requests other than sign-up and sign-in need an `Authorization: Bearer <token>` header; a merchant's servers send
 `Authorization: ApiKey <key>` instead. Requests that move money also
@@ -201,6 +218,9 @@ ArchUnit, jqwik, k6, OpenTelemetry with Grafana, nginx, Docker Compose, GitHub A
 
 - Money is demo money only: there is no connection to a bank, and any user can deposit into their own wallets.
 - Only one currency (VND).
+- Payments are screened by a single rule, the merchant's plan limit; there are no fraud rules yet.
+- Payments publish no events, so merchants are not notified: they read a payment, or wait for it with `?wait=`.
+- Row-level security covers API keys only. Who may see a payment or refund it is checked by the application.
 - Not deployed anywhere; it runs locally with Docker Compose.
 
 ## Author

@@ -43,8 +43,9 @@ SELECT id, balance, held
 FROM accounts
 WHERE NOT allow_negative AND (held < 0 OR balance - held < 0);
 
--- P1: a captured payment has its hold captured and exactly one capture, which took the amount from the wallet
-SELECT p.id, p.amount, h.status AS hold_status
+-- P1: a captured payment has its hold captured and exactly one capture, which took the amount from the wallet, and
+-- its refunds add up to its refunded amount
+SELECT p.id, p.amount, p.refunded_amount, h.status AS hold_status
 FROM payments p
 LEFT JOIN holds h ON h.reference = p.id
 WHERE p.status = 'CAPTURED'
@@ -53,7 +54,8 @@ WHERE p.status = 'CAPTURED'
            WHERE t.type = 'PAYMENT_CAPTURE' AND t.reference = p.id::text) <> 1
        OR NOT EXISTS (SELECT 1 FROM entries e
                       WHERE e.transaction_id = p.capture_transaction_id
-                        AND e.account_id = p.wallet_id AND e.amount = -p.amount));
+                        AND e.account_id = p.wallet_id AND e.amount = -p.amount)
+       OR p.refunded_amount <> (SELECT coalesce(sum(r.amount), 0) FROM refunds r WHERE r.payment_id = p.id));
 
 -- P2: a payment that is not captured moved no money, and its hold is released if declined, active while waiting
 SELECT p.id, p.status, h.status AS hold_status

@@ -13,7 +13,7 @@ public sealed interface Requester {
     record User(Caller caller) implements Requester {}
 
     /** A merchant's server, authenticated by one of the merchant's API keys. */
-    record MerchantKey(UUID merchantId, Set<String> scopes) implements Requester {
+    record MerchantKey(UUID merchantId, UUID keyId, Set<String> scopes) implements Requester {
 
         public MerchantKey {
             scopes = Set.copyOf(scopes);

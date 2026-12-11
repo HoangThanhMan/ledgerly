@@ -5,7 +5,10 @@ import static org.assertj.core.api.Assertions.assertThat;
 import dev.ledgerly.AbstractIntegrationTest;
 import dev.ledgerly.identity.AuthDriver;
 import dev.ledgerly.identity.Caller;
+import dev.ledgerly.identity.MemberRole;
 import dev.ledgerly.identity.MerchantDriver;
+import dev.ledgerly.identity.Requester;
+import dev.ledgerly.identity.Role;
 import dev.ledgerly.identity.TestUsers;
 import dev.ledgerly.ledger.InvariantChecker;
 import dev.ledgerly.ledger.LedgerApi;
@@ -17,6 +20,8 @@ import dev.ledgerly.ledger.TransactionType;
 import dev.ledgerly.payments.internal.application.CreatePaymentResult;
 import dev.ledgerly.payments.internal.application.PaymentDecisions;
 import dev.ledgerly.payments.internal.application.PaymentService;
+import dev.ledgerly.payments.internal.application.RefundResult;
+import dev.ledgerly.payments.internal.application.RefundService;
 import dev.ledgerly.payments.internal.domain.Decision;
 import dev.ledgerly.payments.internal.domain.DeclineReason;
 import dev.ledgerly.payments.internal.domain.PaymentStatus;
@@ -43,6 +48,7 @@ class PaymentConcurrencyIT extends AbstractIntegrationTest {
 
     private final PaymentService payments;
     private final PaymentDecisions decisions;
+    private final RefundService refunds;
     private final LedgerApi ledger;
     private final JdbcClient jdbc;
     private final InvariantChecker invariants;
@@ -52,11 +58,13 @@ class PaymentConcurrencyIT extends AbstractIntegrationTest {
     PaymentConcurrencyIT(
             @Autowired PaymentService payments,
             @Autowired PaymentDecisions decisions,
+            @Autowired RefundService refunds,
             @Autowired LedgerApi ledger,
             @Autowired JdbcClient jdbc,
             @Autowired RestTestClient client) {
         this.payments = payments;
         this.decisions = decisions;
+        this.refunds = refunds;
         this.ledger = ledger;
         this.jdbc = jdbc;
         this.invariants = new InvariantChecker(jdbc);
@@ -144,6 +152,63 @@ class PaymentConcurrencyIT extends AbstractIntegrationTest {
                         .amount())
                 .isGreaterThanOrEqualTo(30 * 1_000);
         assertThat(invariants.violations()).isEmpty();
+    }
+
+    @Test
+    void twoRefundsOfSixtyPercentRacingOnOnePaymentLetOnlyOneThrough() throws Exception {
+        for (int round = 0; round < 20; round++) {
+            UUID wallet = fundedWallet(1_000);
+            UUID payment = captured(wallet, 1_000);
+
+            List<Object> outcomes = runTogether(List.of(
+                    () -> refunds.refund(asMerchant(), payment, vnd(600)),
+                    () -> refunds.refund(asMerchant(), payment, vnd(600))));
+
+            assertThat(outcomes.stream().filter(RefundResult.Refunded.class::isInstance))
+                    .as("round %d: %s", round, outcomes)
+                    .hasSize(1);
+            assertThat(outcomes.stream().filter(RefundResult.ExceedsPayment.class::isInstance))
+                    .hasSize(1);
+            assertThat(ledger.findAccount(wallet).orElseThrow().balance()).isEqualTo(vnd(600));
+        }
+        assertThat(invariants.violations()).isEmpty();
+    }
+
+    @Test
+    void capturesAndRefundsBetweenTheSameTwoAccountsDoNotDeadlock() throws Exception {
+        UUID wallet = fundedWallet(100 * 1_000);
+        List<UUID> capturedPayments = new ArrayList<>();
+        for (int i = 0; i < 20; i++) {
+            capturedPayments.add(captured(wallet, 1_000));
+        }
+        List<Callable<Object>> tasks = new ArrayList<>();
+        for (UUID payment : capturedPayments) {
+            // Capture moves money from wallet to clearing, refund from clearing to wallet. Both lock the two rows
+            // in id order, after the row of their own payment.
+            UUID pending = accepted(pay(wallet, 1_000));
+            tasks.add(() -> decisions.apply(pending, PaymentStatus.PENDING_RISK, new Decision.Approve()));
+            tasks.add(() -> refunds.refund(asMerchant(), payment, vnd(1_000)));
+        }
+
+        List<Object> outcomes = runTogether(tasks);
+
+        assertThat(outcomes.stream().filter(Boolean.TRUE::equals)).hasSize(20);
+        assertThat(outcomes.stream().filter(RefundResult.Refunded.class::isInstance))
+                .hasSize(20);
+        assertThat(ledger.findAccount(wallet).orElseThrow().balance()).isEqualTo(vnd(80 * 1_000));
+        assertThat(invariants.violations()).isEmpty();
+    }
+
+    private UUID captured(UUID wallet, long amount) {
+        UUID payment = accepted(pay(wallet, amount));
+        assertThat(decisions.apply(payment, PaymentStatus.PENDING_RISK, new Decision.Approve()))
+                .isTrue();
+        return payment;
+    }
+
+    private Requester asMerchant() {
+        return new Requester.User(
+                new Caller(customer.userId(), Role.CUSTOMER, new Caller.Acting(merchant, MemberRole.OWNER)));
     }
 
     private CreatePaymentResult pay(UUID wallet, long amount) {

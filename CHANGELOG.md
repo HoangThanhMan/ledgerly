@@ -21,6 +21,14 @@ Ledgerly is a wallet API again: the event ticketing that grew on top of the wall
 - API keys of a merchant, created and revoked by its owners, sent as `Authorization: ApiKey <key>`. Only a hash of
   the secret is stored, and the key is shown once
 - Row-level security on API keys: the application connects as the role `ledgerly_app`, and Flyway as the owner
+- Holds: money set aside in a wallet for a payment. Wallets show `held` and `available` besides `balance`, and every
+  debit, transfers included, may spend only what is available
+- Payments: `POST /v1/payments` holds the amount and answers 202; the worker approves payments up to the merchant's
+  plan limit and sends larger ones to review; `POST /v1/payments/{id}/review` lets an operator decide; payments not
+  decided in time are declined (`risk-timeout`, `review-expired`). `GET /v1/payments/{id}?wait=2s` waits briefly
+  for the decision. API keys with `payments:read` may read the merchant's payments
+- Refunds: `POST /v1/payments/{id}/refunds` gives money back from the merchant's clearing account, in parts, up to the
+  amount paid, for the merchant's members, its API keys with `payments:write` and operators
 
 ### Changed
 

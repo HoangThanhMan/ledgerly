@@ -30,7 +30,9 @@ class RequesterArgumentResolver implements HandlerMethodArgumentResolver {
         return switch (authentication) {
             case ApiKeyAuthentication key ->
                 new Requester.MerchantKey(
-                        key.holder().merchantId(), Set.copyOf(key.holder().scopes()));
+                        key.holder().merchantId(),
+                        key.holder().keyId(),
+                        Set.copyOf(key.holder().scopes()));
             case JwtAuthenticationToken token -> new Requester.User(CallerArgumentResolver.callerOf(token));
             case null, default ->
                 // Only reachable if a handler that needs a requester is left open in SecurityConfig.
