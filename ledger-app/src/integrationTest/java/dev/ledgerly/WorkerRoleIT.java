@@ -40,8 +40,10 @@ class WorkerRoleIT {
         assertThat(RoleBeans.scheduledTasks(context))
                 .containsExactly(
                         "IdempotencyCleanupJob.deleteExpiredKeys",
+                        "OutboxCleanupJob.deleteOldEvents",
                         "PaymentJobScheduler.declineOverdue",
-                        "PaymentJobScheduler.screenPending");
+                        "PaymentJobScheduler.screenPending",
+                        "ProcessedEventsCleanupJob.deleteOldRecords");
     }
 
     @Test

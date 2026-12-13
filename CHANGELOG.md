@@ -34,6 +34,8 @@ Ledgerly is a wallet API again: the event ticketing that grew on top of the wall
   data is dumped and reset every night (`infra/deploy`)
 - The outbox relay parks an event Kafka refuses for good, such as one larger than the broker accepts, with the
   reason, and goes on with the events behind it; `ledgerly.outbox.parked` counts the parked events
+- The worker deletes outbox events published more than 7 days ago and forgets handled events after 14 days, longer
+  than Kafka keeps them, so neither table grows forever. Notifications are kept
 
 ### Changed
 

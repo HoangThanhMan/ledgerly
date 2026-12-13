@@ -106,6 +106,27 @@ public class OutboxEventRepository {
                 .update();
     }
 
+    /**
+     * Deletes up to {@code limit} events published more than {@code age} ago, oldest first. Rows another transaction
+     * has locked are skipped, so concurrent cleanups do not wait for each other.
+     *
+     * @return how many events were deleted
+     */
+    public int deletePublishedBefore(Duration age, int limit) {
+        return jdbc.sql("""
+                        DELETE FROM outbox_events
+                        WHERE id IN (
+                            SELECT id FROM outbox_events
+                            WHERE published_at < now() - make_interval(secs => :seconds)
+                            ORDER BY published_at
+                            LIMIT :limit
+                            FOR UPDATE SKIP LOCKED)
+                        """)
+                .param("seconds", age.toSeconds())
+                .param("limit", limit)
+                .update();
+    }
+
     /** Counts one more failed attempt on those of the events that are still unpublished. */
     public void recordFailedAttempt(Collection<UUID> ids) {
         jdbc.sql("UPDATE outbox_events SET attempts = attempts + 1 WHERE id = ANY (:ids) AND published_at IS NULL")

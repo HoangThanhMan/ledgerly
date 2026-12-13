@@ -129,6 +129,17 @@ ledgerly:
       backoff:
         initial: 200ms
         max: 30s
+    cleanup:
+      # How long published events stay in the outbox. Unpublished and parked events are never deleted.
+      retention: 7d
+      interval: 1h
+  notifications:
+    processed-events:
+      # How long a handled event is remembered, so that another delivery of it is recognized as a duplicate. Longer
+      # than Kafka keeps the topic (7 days by default): past that, the event cannot be delivered again.
+      retention: 14d
+      cleanup:
+        interval: 1h
 
 ---
 # Sends metrics and traces to an OpenTelemetry collector. Start one with:
