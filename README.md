@@ -128,7 +128,9 @@ and after every load test, a set of SQL queries checks that the ledger still hol
 | `POST`, `GET` | `/v1/merchants` | Create a merchant, list my merchants |
 | `POST` | `/v1/auth/switch-merchant` | A token that acts for one of my merchants |
 | `GET` | `/v1/merchants/current` | The merchant a token or an API key acts for |
-| `GET`, `POST`, `DELETE` | `/v1/merchants/{id}/members` | The members of a merchant |
+| `GET`, `DELETE` | `/v1/merchants/{id}/members` | The members of a merchant |
+| `POST`, `GET`, `DELETE` | `/v1/merchants/{id}/invitations` | Invite an email to a merchant, list or revoke the invitations |
+| `GET`, `POST` | `/v1/invitations`, `/v1/invitations/{id}/accept` | The invitations addressed to me; accept one |
 | `GET`, `POST`, `DELETE` | `/v1/merchants/{id}/api-keys` | The API keys of a merchant |
 | `PUT` | `/v1/merchants/{id}/plan` | Change a merchant's plan (operators only) |
 | `POST` | `/v1/payments` | Pay a merchant from one of my wallets (202: the money is held) |

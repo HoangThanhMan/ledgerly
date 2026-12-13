@@ -67,16 +67,23 @@ public enum ProblemType {
             "No merchant has this id, or the caller is not one of its members. The two cases get the same answer."),
     MEMBER_NOT_FOUND(
             HttpStatus.NOT_FOUND, "member-not-found", "Member not found", "The user is not a member of this merchant."),
-    UNKNOWN_USER(
-            HttpStatus.UNPROCESSABLE_CONTENT,
-            "unknown-user",
-            "No user has this email",
-            "Only a registered user can be added to a merchant. Ask them to sign up first."),
     ALREADY_MEMBER(
             HttpStatus.CONFLICT,
             "already-member",
             "User is already a member",
             "The user is a member of this merchant already. Remove them first to give them another role."),
+    ALREADY_INVITED(
+            HttpStatus.CONFLICT,
+            "already-invited",
+            "Email is already invited",
+            "The email has an invitation to this merchant that has not expired. Revoke it first to invite the email"
+                    + " with another role."),
+    INVITATION_NOT_FOUND(
+            HttpStatus.NOT_FOUND,
+            "invitation-not-found",
+            "Invitation not found",
+            "No invitation with this id is pending: it never existed, is addressed to someone else, has expired, or"
+                    + " was accepted or revoked."),
     LAST_OWNER(
             HttpStatus.CONFLICT,
             "last-owner",

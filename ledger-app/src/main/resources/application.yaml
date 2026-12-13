@@ -104,6 +104,9 @@ ledgerly:
     password:
       # Cost factor of the BCrypt password hashes: each step doubles the time to hash and to check a password.
       bcrypt-strength: 10
+  merchants:
+    # How long an invitation to join a merchant can be accepted.
+    invitation-ttl: 7d
   deposits:
     # Whether customers may deposit into their own wallets (POST /v1/admin/deposits), creating money from nothing.
     # On here because the money of development and of the demo is not real. Anywhere it is, set

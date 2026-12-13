@@ -89,9 +89,12 @@ show "merchant $M on plan $(jq -r .plan <<<"$merchant"), you are its $(jq -r .ro
 TOKEN=$(post /v1/auth/switch-merchant -d "{\"merchantId\":\"$M\"}" | jq -r .accessToken)
 MERCHANT_TOKEN=$TOKEN
 
-say "Add a second user as STAFF"
+say "Invite a second user as STAFF; they accept"
 STAFF=$(signup)
-post "/v1/merchants/$M/members" -d "{\"email\":\"$STAFF\",\"role\":\"STAFF\"}" >/dev/null
+INVITATION=$(post "/v1/merchants/$M/invitations" -d "{\"email\":\"$STAFF\",\"role\":\"STAFF\"}" | jq -r .id)
+TOKEN=$(login "$STAFF")
+post "/v1/invitations/$INVITATION/accept" >/dev/null
+TOKEN=$MERCHANT_TOKEN
 get "/v1/merchants/$M/members" | jq -r '.items[] | "   \(.role) \(.email)"'
 
 say "Create an API key and call the API with it"

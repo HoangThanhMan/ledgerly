@@ -106,6 +106,31 @@ public class MerchantRepository {
                 .single();
     }
 
+    /**
+     * Makes a user a member of the merchant, unless they are one already: then their role stays as it is.
+     *
+     * @return whether the user was added
+     */
+    public boolean insertMemberIfAbsent(UUID merchantId, UUID userId, MemberRole role) {
+        return jdbc.sql("INSERT INTO memberships (merchant_id, user_id, role) VALUES (:merchant, :user, :role)"
+                                + " ON CONFLICT (merchant_id, user_id) DO NOTHING")
+                        .param("merchant", merchantId)
+                        .param("user", userId)
+                        .param("role", role.name())
+                        .update()
+                == 1;
+    }
+
+    /** Whether a member of the merchant signs in with this email, which must be in lower case. */
+    public boolean hasMemberWithEmail(UUID merchantId, String email) {
+        return jdbc.sql("SELECT EXISTS (SELECT FROM memberships ms JOIN users u ON u.id = ms.user_id"
+                        + " WHERE ms.merchant_id = :merchant AND u.email = :email)")
+                .param("merchant", merchantId)
+                .param("email", email)
+                .query(Boolean.class)
+                .single();
+    }
+
     public List<MemberRow> members(UUID merchantId) {
         return jdbc.sql("""
                         SELECT ms.user_id, u.email, ms.role, ms.created_at

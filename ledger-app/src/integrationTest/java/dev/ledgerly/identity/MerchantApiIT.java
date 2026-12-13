@@ -134,11 +134,7 @@ class MerchantApiIT extends AbstractIntegrationTest {
         String asOwner = MerchantDriver.actFor(client, owner.token(), shop);
 
         MerchantDriver.addMember(client, asOwner, shop, staff.email(), "STAFF");
-        expectProblem(addMember(asOwner, shop, staff.email(), "STAFF"), HttpStatus.CONFLICT, "already-member");
-        expectProblem(
-                addMember(asOwner, shop, "nobody-" + UUID.randomUUID() + "@test.ledgerly.dev", "STAFF"),
-                HttpStatus.UNPROCESSABLE_CONTENT,
-                "unknown-user");
+        expectProblem(invite(asOwner, shop, staff.email(), "STAFF"), HttpStatus.CONFLICT, "already-member");
         Map<String, Object> members = body(as(asOwner)
                 .get()
                 .uri("/v1/merchants/{id}/members", shop)
@@ -211,7 +207,8 @@ class MerchantApiIT extends AbstractIntegrationTest {
             boolean member = isOwner || isStaff;
             cases.add(new Case(who.getKey() + " reads the merchant", who.getValue(), member ? 200 : 403));
             cases.add(new Case(who.getKey() + " lists members", who.getValue(), member ? 200 : 403));
-            cases.add(new Case(who.getKey() + " adds a member", who.getValue(), isOwner ? 201 : 403));
+            cases.add(new Case(who.getKey() + " invites a member", who.getValue(), isOwner ? 201 : 403));
+            cases.add(new Case(who.getKey() + " lists invitations", who.getValue(), isOwner ? 200 : 403));
             cases.add(new Case(who.getKey() + " lists API keys", who.getValue(), isOwner ? 200 : 403));
             cases.add(new Case(who.getKey() + " changes the plan", who.getValue(), isOwner || isStaff ? 403 : 200));
         }
@@ -225,8 +222,13 @@ class MerchantApiIT extends AbstractIntegrationTest {
                             .get()
                             .uri("/v1/merchants/{id}/members", shop)
                             .exchange());
-                case "adds a member" ->
-                    status(addMember(c.token(), shop, AuthDriver.signUp(client).email(), "STAFF"));
+                case "invites a member" ->
+                    status(invite(c.token(), shop, "invited-" + UUID.randomUUID() + "@test.ledgerly.dev", "STAFF"));
+                case "lists invitations" ->
+                    status(as(c.token())
+                            .get()
+                            .uri("/v1/merchants/{id}/invitations", shop)
+                            .exchange());
                 case "lists API keys" ->
                     status(as(c.token())
                             .get()
@@ -256,13 +258,8 @@ class MerchantApiIT extends AbstractIntegrationTest {
         return problem;
     }
 
-    private RestTestClient.ResponseSpec addMember(String token, UUID merchant, String email, String role) {
-        return as(token)
-                .post()
-                .uri("/v1/merchants/{id}/members", merchant)
-                .contentType(MediaType.APPLICATION_JSON)
-                .body(Map.of("email", email, "role", role))
-                .exchange();
+    private RestTestClient.ResponseSpec invite(String token, UUID merchant, String email, String role) {
+        return MerchantDriver.invite(client, token, merchant, email, role);
     }
 
     private RestTestClient.ResponseSpec changePlan(String token, UUID merchant, String plan) {

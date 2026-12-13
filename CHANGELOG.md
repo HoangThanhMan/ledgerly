@@ -15,7 +15,7 @@ Ledgerly is a wallet API again: the event ticketing that grew on top of the wall
 - Roles for an instance, set with `LEDGERLY_ROLES`: `api` serves the REST API, `worker` relays the outbox, writes the
   notifications and runs the scheduled jobs; both by default. An unknown role stops the instance at startup
 - Compose runs two api instances behind nginx and one worker
-- Merchants: a user creates one and becomes its `OWNER`, adds registered users as `OWNER` or `STAFF`, and acts for
+- Merchants: a user creates one and becomes its `OWNER`, invites others by email as `OWNER` or `STAFF`, and acts for
   it with a token from `POST /v1/auth/switch-merchant`. Each merchant has a payout account in the ledger and a plan,
   `FREE` or `PRO`, that only an operator changes
 - API keys of a merchant, created and revoked by its owners, sent as `Authorization: ApiKey <key>`. Only a hash of
@@ -50,6 +50,10 @@ Ledgerly is a wallet API again: the event ticketing that grew on top of the wall
   back with `RESET ROLE` and bypass row-level security. Flyway still runs as the owner
 - Signing up answers 202 without a body whether or not the email was registered before, so the API no longer tells
   which emails are registered; `email-taken` is gone
+- Members join a merchant by invitation: an owner invites an email (`POST /v1/merchants/{id}/invitations`) with the
+  same answer whether or not it is registered, and the user who signs in with it accepts within 7 days
+  (`POST /v1/invitations/{id}/accept`). Adding a registered user directly, and `unknown-user`, are gone: they told
+  which emails are registered
 - Screening reads the plans of a batch's merchants in one query, and the payment jobs pass over a payment another
   worker or an operator holds instead of waiting for it
 - Deciding or refunding a payment waits at most `ledgerly.payments.lock-timeout` (2 s) for the payment's row, then

@@ -32,6 +32,7 @@ class ApiRoleIT {
                         "ApiKeyController",
                         "AuthController",
                         "DepositController",
+                        "InvitationController",
                         "MerchantController",
                         "PaymentController",
                         "RootRedirectController",
