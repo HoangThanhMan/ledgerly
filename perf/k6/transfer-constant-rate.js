@@ -74,7 +74,7 @@ export function setup() {
     headers: JSON_HEADERS,
     tags: { name: 'setup' },
   });
-  if (signUp.status !== 201 || signIn.status !== 200) {
+  if (signUp.status !== 202 || signIn.status !== 200) {
     exec.test.abort('signing up the user failed');
   }
   const headers = Object.assign({ Authorization: `Bearer ${signIn.json('accessToken')}` }, JSON_HEADERS);

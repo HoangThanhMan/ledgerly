@@ -314,8 +314,10 @@ paths:
       - Authentication
   /v1/auth/register:
     post:
-      description: "Creates a user. Emails are unique regardless of case. Every user\
-        \ is a CUSTOMER. Signing up does not sign in: call `login` next."
+      description: |-
+        Creates a user, unless one with this email exists. Emails are unique regardless of case. Every user is a CUSTOMER. Signing up does not sign in: call `login` next.
+
+        The answer is the same whether the email was new or already registered, and takes as long, so the API does not tell which emails are registered. A user who signed up before keeps their password: `login` with the new one fails.
       operationId: register
       requestBody:
         content:
@@ -324,12 +326,9 @@ paths:
               $ref: "#/components/schemas/RegisterRequest"
         required: true
       responses:
-        "201":
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/UserResponse"
-          description: The user was created.
+        "202":
+          description: "The email can sign in with this password, unless it was registered\
+            \ before."
         "400":
           content:
             application/problem+json:
@@ -346,21 +345,6 @@ paths:
               schema:
                 $ref: "#/components/schemas/Problem"
           description: Request is not valid
-        "409":
-          content:
-            application/problem+json:
-              examples:
-                email-taken:
-                  description: A user with this email exists. Emails are compared
-                    regardless of case. Sign in instead.
-                  summary: Email is already registered
-                  value:
-                    status: 409
-                    title: Email is already registered
-                    type: /problems/email-taken
-              schema:
-                $ref: "#/components/schemas/Problem"
-          description: Email is already registered
         "500":
           content:
             application/problem+json:
@@ -3498,7 +3482,6 @@ components:
           - /problems/idempotency-key-reused
           - /problems/unauthenticated
           - /problems/invalid-credentials
-          - /problems/email-taken
           - /problems/forbidden
           - /problems/wrong-merchant
           - /problems/merchant-not-found
@@ -3690,27 +3673,6 @@ components:
           format: uuid
           description: Wallet the money went to.
           example: 01a11ad9-7ec9-7c41-8e2a-5b7d9c0e4f21
-    UserResponse:
-      type: object
-      description: A user. The password is never returned.
-      properties:
-        createdAt:
-          type: string
-          format: date-time
-          description: When the user signed up.
-        email:
-          type: string
-          description: In lower case.
-        id:
-          type: string
-          format: uuid
-          description: Id of the user. Access tokens carry it as their subject.
-        role:
-          type: string
-          description: What the user may do.
-          enum:
-          - CUSTOMER
-          - OPS
     WalletListResponse:
       type: object
       description: The caller's wallets.

@@ -47,11 +47,6 @@ public enum ProblemType {
             "invalid-credentials",
             "Email or password is wrong",
             "No user has this email, or the password does not match. The two cases get the same answer."),
-    EMAIL_TAKEN(
-            HttpStatus.CONFLICT,
-            "email-taken",
-            "Email is already registered",
-            "A user with this email exists. Emails are compared regardless of case. Sign in instead."),
     FORBIDDEN(
             HttpStatus.FORBIDDEN,
             "forbidden",

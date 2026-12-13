@@ -7,7 +7,7 @@
 @email = demo@example.com
 @password = demo-password-1
 
-### Sign up (once per email: a second time answers 409)
+### Sign up (202 whether or not the email was registered before, so the API does not reveal it)
 POST {{base}}/v1/auth/register
 Content-Type: application/json
 

@@ -60,7 +60,7 @@ public final class AuthDriver {
                 .body(Map.of("email", email, "password", PASSWORD))
                 .exchange()
                 .expectStatus()
-                .isCreated();
+                .isAccepted();
         return new SignedUp(email, login(client, email));
     }
 
