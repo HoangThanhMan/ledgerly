@@ -1,0 +1,75 @@
+# The public demo: compose.yaml with these changes, on one small server. See infra/deploy/README.md.
+#
+#   docker compose up -d --wait     (in the deploy directory, whose .env names both files and the "full" profile)
+#
+# What changes from compose.yaml:
+# - the application image comes from the registry, tagged by the release, instead of being built on the server;
+# - secrets come from the .env file on the server, never from the repository;
+# - nothing is published on the server's public interfaces: Cloudflare Tunnel connects out to Cloudflare and
+#   forwards the requests to nginx, and nginx listens on 127.0.0.1 only, for checks over SSH;
+# - nginx limits requests per client and serves only the health endpoint of the actuator;
+# - every service restarts after a crash or a reboot, has a memory limit, and keeps its logs small.
+# The assistant and the observability stack are not part of the demo.
+
+x-restart: &restart
+  restart: unless-stopped
+  logging:
+    driver: json-file
+    options:
+      max-size: 10m
+      max-file: "3"
+
+services:
+  postgres:
+    <<: *restart
+    environment:
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
+    ports: !reset []
+    mem_limit: 512m
+
+  kafka:
+    <<: *restart
+    ports: !reset []
+    environment:
+      KAFKA_HEAP_OPTS: -Xms256m -Xmx256m
+    mem_limit: 640m
+
+  api:
+    <<: *restart
+    build: !reset null
+    image: ${LEDGERLY_IMAGE:?set by the deploy job}
+    environment: &app-environment
+      SPRING_DATASOURCE_PASSWORD: ${POSTGRES_PASSWORD}
+      LEDGERLY_SECURITY_JWT_SECRET: ${LEDGERLY_SECURITY_JWT_SECRET:?set LEDGERLY_SECURITY_JWT_SECRET in .env}
+      # Visitors use HTTPS, which ends at Cloudflare. nginx says so in X-Forwarded-Proto, and with this the links the
+      # application builds, such as the server URL in the OpenAPI document that Swagger UI calls, use https too.
+      SERVER_FORWARD_HEADERS_STRATEGY: framework
+
+  worker:
+    <<: *restart
+    build: !reset null
+    image: ${LEDGERLY_IMAGE:?set by the deploy job}
+    environment: *app-environment
+    ports: !reset []
+
+  nginx:
+    <<: *restart
+    volumes: !override
+      - ./infra/nginx/nginx.prod.conf:/etc/nginx/nginx.conf:ro
+    ports: !override
+      - "127.0.0.1:8080:8080"
+    mem_limit: 64m
+
+  # Connects out to Cloudflare and brings the requests for the demo's hostname to nginx. The tunnel, its hostname and
+  # its target (http://nginx:8080) are set up in the Cloudflare dashboard; the token says which tunnel this is.
+  cloudflared:
+    <<: *restart
+    image: cloudflare/cloudflared:2026.12.0
+    profiles: [full]
+    command: tunnel --no-autoupdate run
+    environment:
+      TUNNEL_TOKEN: ${TUNNEL_TOKEN:?set TUNNEL_TOKEN in .env}
+    depends_on:
+      nginx:
+        condition: service_healthy
+    mem_limit: 128m

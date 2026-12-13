@@ -5,6 +5,7 @@
 #   docker compose --profile full up -d --wait      → PostgreSQL, Kafka and the application, built from source:
 #                                                     two api instances behind nginx (:8080) and a worker (:8082)
 # With both profiles, start the applications with LEDGERLY_PROFILES=compose,observability so they export to Grafana.
+# compose.prod.yaml adapts this file for the public demo on a server: see infra/deploy/README.md.
 name: ledgerly
 
 services:

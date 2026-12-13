@@ -29,6 +29,9 @@ Ledgerly is a wallet API again: the event ticketing that grew on top of the wall
   for the decision. API keys with `payments:read` may read the merchant's payments
 - Refunds: `POST /v1/payments/{id}/refunds` gives money back from the merchant's clearing account, in parts, up to the
   amount paid, for the merchant's members, its API keys with `payments:write` and operators
+- A public demo on one server: `compose.prod.yaml` runs the images from the registry behind a Cloudflare tunnel, with
+  limits per visitor in nginx; a release tag builds the image, deploys it and checks it through the public URL; the
+  data is dumped and reset every night (`infra/deploy`)
 
 ### Changed
 
