@@ -10,6 +10,9 @@ import dev.ledgerly.payments.internal.persistence.PaymentRepository.Overdue;
 import dev.ledgerly.payments.internal.persistence.PaymentRepository.PaymentRow;
 import dev.ledgerly.shared.runtime.AppRole;
 import dev.ledgerly.shared.runtime.RunsIn;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
@@ -19,11 +22,11 @@ import org.springframework.stereotype.Component;
  * The background work of payments: screening waiting payments, and declining the ones nobody decided in time.
  *
  * <p>Several worker instances may run these at once. They need no lock of their own: each decision goes through
- * {@link PaymentDecisions#apply}, so a payment two instances pick up is decided by whichever locks it first, and the
- * other one's decision has no effect.
+ * {@link PaymentDecisions#applyUnlessBusy}, so a payment two instances pick up is decided by whichever locks it
+ * first; the other one passes over it without waiting, and finds it decided if it looks again.
  *
- * <p>Each payment is decided in a transaction of its own. One that fails, for a lock that timed out or for data that
- * makes no sense, is logged and left for the next round; the payments behind it in the queue are still decided.
+ * <p>Each payment is decided in a transaction of its own. One that fails, for data that makes no sense, is logged and
+ * left for the next round; the payments behind it in the queue are still decided.
  */
 @RunsIn(AppRole.WORKER)
 @Component
@@ -58,15 +61,16 @@ public class PaymentJobs {
      * @return how many payments this call decided
      */
     public int screenPending() {
+        List<PaymentRow> pending = payments.pending(batchSize);
+        // The plans of all the batch's merchants in one query, rather than one query per payment.
+        Map<UUID, Merchants.Plan> plans = merchants.plans(
+                pending.stream().map(PaymentRow::merchantId).distinct().toList());
         int decided = 0;
-        for (PaymentRow payment : payments.pending(batchSize)) {
-            boolean paidPlan = merchants
-                    .find(payment.merchantId())
-                    .map(merchant -> merchant.plan() == Merchants.Plan.PRO)
-                    .orElse(false);
+        for (PaymentRow payment : pending) {
+            boolean paidPlan = plans.get(payment.merchantId()) == Merchants.Plan.PRO;
             Decision decision = limits.decide(payment.amount().amount(), paidPlan);
             try {
-                if (decisions.apply(payment.id(), PaymentStatus.PENDING_RISK, decision)) {
+                if (decisions.applyUnlessBusy(payment.id(), PaymentStatus.PENDING_RISK, decision)) {
                     decided++;
                 }
             } catch (RuntimeException e) {
@@ -87,7 +91,7 @@ public class PaymentJobs {
         for (Overdue payment : payments.overdue(batchSize)) {
             Decision decline = new Decision.Decline(DeclineReason.timedOut(payment.status()));
             try {
-                if (decisions.apply(payment.id(), payment.status(), decline)) {
+                if (decisions.applyUnlessBusy(payment.id(), payment.status(), decline)) {
                     declined++;
                 }
             } catch (RuntimeException e) {

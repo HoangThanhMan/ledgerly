@@ -163,6 +163,9 @@ class LedgerModelProperties extends AbstractIntegrationTest {
                     case DepositResult.WalletNotFound notFound -> Outcome.WALLET_NOT_FOUND;
                     case DepositResult.BalanceLimitExceeded exceeded -> Outcome.BALANCE_LIMIT_EXCEEDED;
                     case DepositResult.CurrencyMismatch mismatch -> Outcome.CURRENCY_MISMATCH;
+                    // The owner deposits into their own wallets, which the tests' settings allow.
+                    case DepositResult.NotAllowed notAllowed ->
+                        throw new IllegalStateException("self-service deposits are off in this test");
                 };
             case Transfer(int source, int target, long amount) ->
                 switch (transfers.transfer(owner.userId(), ids.get(source), ids.get(target), Money.of(amount, VND))) {

@@ -3,6 +3,7 @@ package dev.ledgerly;
 import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.boot.testcontainers.service.connection.ServiceConnection;
 import org.springframework.context.annotation.Bean;
+import org.springframework.test.context.DynamicPropertyRegistrar;
 import org.testcontainers.kafka.KafkaContainer;
 import org.testcontainers.postgresql.PostgreSQLContainer;
 import org.testcontainers.utility.DockerImageName;
@@ -17,21 +18,37 @@ import org.testcontainers.utility.DockerImageName;
  * <p>Closing a context does stop them: Spring Boot closes every container bean of a closing context unless the bean
  * has a destroy method of its own. The other contexts would be left connected to containers that are gone, so
  * tests must not close their context ({@code @DirtiesContext}).
+ *
+ * <p>Only the address of PostgreSQL comes from its container. The users are those of application.yaml, as in every
+ * other environment: the application logs in as {@code ledgerly_app}, Flyway as the owner of the tables. A service
+ * connection would log the application in as the container's user, a superuser that row-level security does not
+ * hold back.
  */
 @TestConfiguration(proxyBeanMethods = false)
 class TestcontainersConfiguration {
 
-    /** The user and password of application.yaml, which the migrations connect with. */
+    /**
+     * The owner of the tables, as in application.yaml: the migrations connect with it.
+     *
+     * <p>Every Spring context keeps its own pool open until the JVM exits, and the application's role is no superuser,
+     * so it cannot use the slots PostgreSQL keeps for superusers: the default of 100 connections runs out after about
+     * ten contexts. fsync stays off, as in the container's default command.
+     */
     static final PostgreSQLContainer POSTGRES = new PostgreSQLContainer(DockerImageName.parse("postgres:18-alpine"))
             .withUsername("ledgerly")
-            .withPassword("ledgerly");
+            .withPassword("ledgerly")
+            .withCommand("postgres", "-c", "fsync=off", "-c", "max_connections=300");
 
     static final KafkaContainer KAFKA = new KafkaContainer(DockerImageName.parse("apache/kafka:4.3.1"));
 
     @Bean(destroyMethod = "")
-    @ServiceConnection
     PostgreSQLContainer postgresContainer() {
         return POSTGRES;
+    }
+
+    @Bean
+    DynamicPropertyRegistrar postgresAddress(PostgreSQLContainer postgres) {
+        return registry -> registry.add("spring.datasource.url", postgres::getJdbcUrl);
     }
 
     @Bean(destroyMethod = "")

@@ -56,8 +56,7 @@ ok
 step "sign up and sign in"
 EMAIL="smoke-$(key)@test.ledgerly.dev"
 PASSWORD=smoke-test-password
-user=$(post /v1/auth/register -d "{\"email\":\"$EMAIL\",\"password\":\"$PASSWORD\"}")
-expect "role" "$(jq -r .role <<<"$user")" CUSTOMER
+post /v1/auth/register -d "{\"email\":\"$EMAIL\",\"password\":\"$PASSWORD\"}" >/dev/null
 TOKEN=$(post /v1/auth/login -d "{\"email\":\"$EMAIL\",\"password\":\"$PASSWORD\"}" | jq -r .accessToken)
 [ -n "$TOKEN" ] && [ "$TOKEN" != null ] || fail "no access token"
 ok

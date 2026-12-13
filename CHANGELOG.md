@@ -15,7 +15,7 @@ Ledgerly is a wallet API again: the event ticketing that grew on top of the wall
 - Roles for an instance, set with `LEDGERLY_ROLES`: `api` serves the REST API, `worker` relays the outbox, writes the
   notifications and runs the scheduled jobs; both by default. An unknown role stops the instance at startup
 - Compose runs two api instances behind nginx and one worker
-- Merchants: a user creates one and becomes its `OWNER`, adds registered users as `OWNER` or `STAFF`, and acts for
+- Merchants: a user creates one and becomes its `OWNER`, invites others by email as `OWNER` or `STAFF`, and acts for
   it with a token from `POST /v1/auth/switch-merchant`. Each merchant has a payout account in the ledger and a plan,
   `FREE` or `PRO`, that only an operator changes
 - API keys of a merchant, created and revoked by its owners, sent as `Authorization: ApiKey <key>`. Only a hash of
@@ -31,13 +31,33 @@ Ledgerly is a wallet API again: the event ticketing that grew on top of the wall
   amount paid, for the merchant's members, its API keys with `payments:write` and operators
 - A public demo on one server: `compose.prod.yaml` runs the images from the registry behind a Cloudflare tunnel, with
   limits per visitor in nginx; a release tag builds the image, deploys it and checks it through the public URL; the
-  data is dumped and reset every night (`infra/deploy`)
+  data is dumped and reset every night (`infra/deploy`). A tag deploys only a commit of `main` that CI passed
+- The outbox relay parks an event Kafka refuses for good, such as one larger than the broker accepts, with the
+  reason, and goes on with the events behind it; `ledgerly.outbox.parked` counts the parked events
+- `GET /v1/payments` lists the payments of the merchant the caller acts for, newest first, page by page, optionally
+  in one status; `GET /v1/payments/{id}/refunds` lists the refunds of a payment to whoever may read it
+- The worker deletes outbox events published more than 7 days ago and forgets handled events after 14 days, longer
+  than Kafka keeps them, so neither table grows forever. Notifications are kept
 
 ### Changed
 
 - Every user has one role, `CUSTOMER` or `OPS` (an operator)
-- A deposit can only go into one of the caller's own wallets
+- A deposit can only go into one of the caller's own wallets, unless the caller is an operator, who may deposit
+  into any wallet. With `ledgerly.deposits.self-service=false` only operators may deposit
 - Notifications are a module of `ledger-app`, run by the worker, and their tables are in the `ledger` database
+- The application logs in to PostgreSQL as `ledgerly_app`, with a password of its own
+  (`SPRING_DATASOURCE_PASSWORD`), instead of logging in as the owner and switching role: a session could switch
+  back with `RESET ROLE` and bypass row-level security. Flyway still runs as the owner
+- Signing up answers 202 without a body whether or not the email was registered before, so the API no longer tells
+  which emails are registered; `email-taken` is gone
+- Members join a merchant by invitation: an owner invites an email (`POST /v1/merchants/{id}/invitations`) with the
+  same answer whether or not it is registered, and the user who signs in with it accepts within 7 days
+  (`POST /v1/invitations/{id}/accept`). Adding a registered user directly, and `unknown-user`, are gone: they told
+  which emails are registered
+- Screening reads the plans of a batch's merchants in one query, and the payment jobs pass over a payment another
+  worker or an operator holds instead of waiting for it
+- Deciding or refunding a payment waits at most `ledgerly.payments.lock-timeout` (2 s) for the payment's row, then
+  answers 503 with `Retry-After`, as postings already did for accounts
 
 ### Removed
 

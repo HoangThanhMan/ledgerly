@@ -1,6 +1,7 @@
 name: Deploy demo
 
-# A release tag puts that release on the public demo server. Tag a commit of main that CI has passed.
+# A release tag puts that release on the public demo server. Tag a commit of main that CI has passed: the first job
+# checks both, and nothing is built or deployed otherwise.
 # Setting up the server and this workflow's secrets: infra/deploy/README.md.
 on:
   push:
@@ -15,8 +16,55 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  gate:
+    name: On main and CI passed
+    runs-on: ubuntu-latest
+    # Waits for CI if the tag was pushed while CI still ran on the commit.
+    timeout-minutes: 45
+    permissions:
+      contents: read
+      checks: read
+    env:
+      GH_TOKEN: ${{ github.token }}
+      REPO: ${{ github.repository }}
+      SHA: ${{ github.sha }}
+    steps:
+      - name: The tagged commit is on main
+        run: |
+          status=$(gh api "repos/$REPO/compare/main...$SHA" --jq .status)
+          if [ "$status" != identical ] && [ "$status" != behind ]; then
+            echo "::error::$GITHUB_REF_NAME ($SHA) is not a commit of main"
+            exit 1
+          fi
+
+      # The jobs of ci.yml that test the application. CI runs on every push to main, so a commit of main has them.
+      - name: CI passed on it
+        run: |
+          deadline=$((SECONDS + 40 * 60))
+          for check in "Build & test" "Container images"; do
+            while :; do
+              run=$(gh api --method GET "repos/$REPO/commits/$SHA/check-runs" -f check_name="$check" \
+                --jq '.check_runs[0] | "\(.status // "missing") \(.conclusion // "none")"')
+              read -r status conclusion <<< "$run"
+              if [ "$status" = completed ]; then
+                if [ "$conclusion" != success ]; then
+                  echo "::error::CI job \"$check\" ended $conclusion on $SHA"
+                  exit 1
+                fi
+                echo "CI job \"$check\" passed on $SHA"
+                break
+              fi
+              if [ "$SECONDS" -ge "$deadline" ]; then
+                echo "::error::CI job \"$check\" is still $status on $SHA after 40 minutes"
+                exit 1
+              fi
+              sleep 30
+            done
+          done
+
   image:
     name: Image
+    needs: gate
     # The image is built for the server's processor, on a runner that has the same one: emulating the other would make
     # the Gradle build many times slower. The demo server is ARM (an Ampere A1 machine of Oracle Cloud's free tier);
     # for an x86 server set the repository variable DEMO_ARCH to amd64.

@@ -65,6 +65,8 @@ public class OutboxEventRepository {
     /**
      * Locks up to {@code limit} unpublished events for the current transaction, oldest first, and returns them.
      *
+     * <p>Parked events are left out: Kafka refuses them, see {@link #park}.
+     *
      * <p>Events another transaction has locked are skipped, not waited for. Several relays can therefore run side
      * by side: each takes a different batch, and none publishes what another is publishing right now.
      *
@@ -77,7 +79,7 @@ public class OutboxEventRepository {
                         SELECT id, topic, aggregate_type, aggregate_id, event_type, event_version, payload, headers,
                             created_at
                         FROM outbox_events
-                        WHERE published_at IS NULL
+                        WHERE published_at IS NULL AND parked_at IS NULL
                         ORDER BY created_at, id
                         LIMIT :limit
                         FOR UPDATE SKIP LOCKED
@@ -93,6 +95,38 @@ public class OutboxEventRepository {
                 .update();
     }
 
+    /**
+     * Sets an event aside that Kafka will never take, with the reason, so the relay goes on with the events behind
+     * it. Clearing {@code parked_at} and {@code park_reason} sends it again.
+     */
+    public void park(UUID id, String reason) {
+        jdbc.sql("UPDATE outbox_events SET parked_at = now(), park_reason = :reason WHERE id = :id")
+                .param("reason", reason)
+                .param("id", id)
+                .update();
+    }
+
+    /**
+     * Deletes up to {@code limit} events published more than {@code age} ago, oldest first. Rows another transaction
+     * has locked are skipped, so concurrent cleanups do not wait for each other.
+     *
+     * @return how many events were deleted
+     */
+    public int deletePublishedBefore(Duration age, int limit) {
+        return jdbc.sql("""
+                        DELETE FROM outbox_events
+                        WHERE id IN (
+                            SELECT id FROM outbox_events
+                            WHERE published_at < now() - make_interval(secs => :seconds)
+                            ORDER BY published_at
+                            LIMIT :limit
+                            FOR UPDATE SKIP LOCKED)
+                        """)
+                .param("seconds", age.toSeconds())
+                .param("limit", limit)
+                .update();
+    }
+
     /** Counts one more failed attempt on those of the events that are still unpublished. */
     public void recordFailedAttempt(Collection<UUID> ids) {
         jdbc.sql("UPDATE outbox_events SET attempts = attempts + 1 WHERE id = ANY (:ids) AND published_at IS NULL")
@@ -100,9 +134,16 @@ public class OutboxEventRepository {
                 .update();
     }
 
-    /** How many events are waiting to be published. */
+    /** How many events are waiting to be published. Parked events are not waiting: nothing will publish them. */
     public long countPending() {
-        return jdbc.sql("SELECT count(*) FROM outbox_events WHERE published_at IS NULL")
+        return jdbc.sql("SELECT count(*) FROM outbox_events WHERE published_at IS NULL AND parked_at IS NULL")
+                .query(Long.class)
+                .single();
+    }
+
+    /** How many events are parked: each one needs someone to look at it. */
+    public long countParked() {
+        return jdbc.sql("SELECT count(*) FROM outbox_events WHERE parked_at IS NOT NULL AND published_at IS NULL")
                 .query(Long.class)
                 .single();
     }
@@ -112,7 +153,7 @@ public class OutboxEventRepository {
         double seconds = jdbc.sql("""
                         SELECT coalesce(extract(epoch FROM now() - min(created_at)), 0)
                         FROM outbox_events
-                        WHERE published_at IS NULL
+                        WHERE published_at IS NULL AND parked_at IS NULL
                         """).query(Double.class).single();
         return Duration.ofMillis(Math.max(0, Math.round(seconds * 1_000)));
     }

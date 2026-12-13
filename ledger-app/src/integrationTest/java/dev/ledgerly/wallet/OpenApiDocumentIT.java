@@ -46,16 +46,22 @@ class OpenApiDocumentIT extends AbstractIntegrationTest {
             "GET /v1/merchants/current",
             "GET /v1/merchants/{merchantId}",
             "GET /v1/merchants/{merchantId}/members",
-            "POST /v1/merchants/{merchantId}/members",
+            "POST /v1/merchants/{merchantId}/invitations",
+            "GET /v1/merchants/{merchantId}/invitations",
+            "DELETE /v1/merchants/{merchantId}/invitations/{invitationId}",
+            "GET /v1/invitations",
+            "POST /v1/invitations/{invitationId}/accept",
             "DELETE /v1/merchants/{merchantId}/members/{userId}",
             "PUT /v1/merchants/{merchantId}/plan",
             "POST /v1/merchants/{merchantId}/api-keys",
             "GET /v1/merchants/{merchantId}/api-keys",
             "DELETE /v1/merchants/{merchantId}/api-keys/{keyId}",
             "POST /v1/payments",
+            "GET /v1/payments",
             "GET /v1/payments/{id}",
             "POST /v1/payments/{id}/review",
-            "POST /v1/payments/{id}/refunds");
+            "POST /v1/payments/{id}/refunds",
+            "GET /v1/payments/{id}/refunds");
 
     private static final List<String> MONEY_MOVING_PATHS = List.of("/v1/transfers", "/v1/admin/deposits");
 
@@ -119,16 +125,22 @@ class OpenApiDocumentIT extends AbstractIntegrationTest {
                         "currentMerchant",
                         "getMerchant",
                         "listMembers",
-                        "addMember",
+                        "inviteMember",
+                        "listInvitations",
+                        "revokeInvitation",
+                        "listMyInvitations",
+                        "acceptInvitation",
                         "removeMember",
                         "changePlan",
                         "createApiKey",
                         "listApiKeys",
                         "revokeApiKey",
                         "createPayment",
+                        "listPayments",
                         "getPayment",
                         "reviewPayment",
-                        "refundPayment");
+                        "refundPayment",
+                        "listRefunds");
     }
 
     @Test

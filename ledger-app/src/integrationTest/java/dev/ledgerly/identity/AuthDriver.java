@@ -14,7 +14,7 @@ import org.springframework.test.web.servlet.client.RestTestClient;
 /** Signs up test users and hands out clients that send their access token with every request. */
 public final class AuthDriver {
 
-    private static final String PASSWORD = "integration-test-password";
+    static final String PASSWORD = "integration-test-password";
 
     private AuthDriver() {}
 
@@ -60,7 +60,7 @@ public final class AuthDriver {
                 .body(Map.of("email", email, "password", PASSWORD))
                 .exchange()
                 .expectStatus()
-                .isCreated();
+                .isAccepted();
         return new SignedUp(email, login(client, email));
     }
 

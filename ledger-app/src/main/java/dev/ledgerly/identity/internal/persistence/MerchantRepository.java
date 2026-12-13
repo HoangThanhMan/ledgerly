@@ -5,6 +5,7 @@ import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.time.Instant;
 import java.time.OffsetDateTime;
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -49,6 +50,17 @@ public class MerchantRepository {
                 .optional();
     }
 
+    /** The merchants with these ids, in no particular order. */
+    public List<MerchantRow> findAll(Collection<UUID> ids) {
+        if (ids.isEmpty()) {
+            return List.of();
+        }
+        return jdbc.sql("SELECT " + COLUMNS + " FROM merchants m WHERE m.id IN (:ids)")
+                .param("ids", ids)
+                .query(MerchantRepository::merchant)
+                .list();
+    }
+
     public Optional<MerchantRow> updatePlan(UUID id, String plan) {
         return jdbc.sql("UPDATE merchants AS m SET plan = :plan WHERE m.id = :id RETURNING " + COLUMNS)
                 .param("id", id)
@@ -91,6 +103,31 @@ public class MerchantRepository {
                 .param("user", userId)
                 .param("role", role.name())
                 .query(MerchantRepository::member)
+                .single();
+    }
+
+    /**
+     * Makes a user a member of the merchant, unless they are one already: then their role stays as it is.
+     *
+     * @return whether the user was added
+     */
+    public boolean insertMemberIfAbsent(UUID merchantId, UUID userId, MemberRole role) {
+        return jdbc.sql("INSERT INTO memberships (merchant_id, user_id, role) VALUES (:merchant, :user, :role)"
+                                + " ON CONFLICT (merchant_id, user_id) DO NOTHING")
+                        .param("merchant", merchantId)
+                        .param("user", userId)
+                        .param("role", role.name())
+                        .update()
+                == 1;
+    }
+
+    /** Whether a member of the merchant signs in with this email, which must be in lower case. */
+    public boolean hasMemberWithEmail(UUID merchantId, String email) {
+        return jdbc.sql("SELECT EXISTS (SELECT FROM memberships ms JOIN users u ON u.id = ms.user_id"
+                        + " WHERE ms.merchant_id = :merchant AND u.email = :email)")
+                .param("merchant", merchantId)
+                .param("email", email)
+                .query(Boolean.class)
                 .single();
     }
 

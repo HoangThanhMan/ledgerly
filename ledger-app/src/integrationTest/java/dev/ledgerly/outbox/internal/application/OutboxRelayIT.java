@@ -29,6 +29,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.TimeUnit;
@@ -248,6 +249,45 @@ class OutboxRelayIT extends AbstractIntegrationTest {
     }
 
     @Test
+    void eventKafkaRefusesForGoodIsParkedAndTheEventsBehindItArePublished() {
+        UUID before = UUID.randomUUID();
+        UUID tooLarge = UUID.randomUUID();
+        UUID after = UUID.randomUUID();
+        // Over the producer's limit of 1 MiB a record (max.request.size): no try will ever get it through.
+        String largePayload = "{\"blob\": \"" + "x".repeat(1_100_000) + "\"}";
+        try (TopicReader reader = new TopicReader(consumers, Topics.TRANSFERS)) {
+            events.insert(Topics.TRANSFERS, "Order", before, "OrderPlaced", 1, "{}", "{}");
+            UUID parked = events.insert(Topics.TRANSFERS, "Order", tooLarge, "OrderPlaced", 1, largePayload, "{}");
+            events.insert(Topics.TRANSFERS, "Order", after, "OrderPlaced", 1, "{}", "{}");
+
+            assertThat(relay.drain()).isEqualTo(3);
+
+            assertThat(reader.read(Set.of(before.toString(), after.toString()), 2, PATIENCE))
+                    .hasSize(2);
+            assertThat(parkReason(parked))
+                    .hasValueSatisfying(reason -> assertThat(reason).contains("RecordTooLargeException"));
+            assertThat(events.countPending()).isZero();
+            assertThat(parkedGauge()).isEqualTo(1);
+            assertThat(pendingGauge()).isZero();
+            // Parked means left alone: later rounds do not try it again.
+            assertThat(relay.drain()).isZero();
+        }
+    }
+
+    @Test
+    void eventWhoseRowCannotBeMadeIntoARecordIsParked() {
+        // Headers must be a JSON object of strings, not an array.
+        UUID parked = events.insert("test.batches", "Order", UUID.randomUUID(), "OrderPlaced", 1, "{}", "[\"a\"]");
+        UUID fine = events.insert("test.batches", "Order", UUID.randomUUID(), "OrderPlaced", 1, "{}", "{}");
+
+        assertThat(relay.drain()).isEqualTo(2);
+
+        assertThat(parkReason(parked)).isPresent();
+        assertThat(parkReason(fine)).isEmpty();
+        assertThat(events.countPending()).isZero();
+    }
+
+    @Test
     void schedulerIsOffInThisContext() {
         assertThat(scheduler.getIfAvailable()).isNull();
     }
@@ -294,6 +334,17 @@ class OutboxRelayIT extends AbstractIntegrationTest {
     private UUID transfer(UUID source, UUID target, long amount) {
         TransferResult result = transfers.transfer(owner.userId(), source, target, Money.of(amount, VND));
         return ((TransferResult.Completed) result).transfer().id();
+    }
+
+    private Optional<String> parkReason(UUID eventId) {
+        return jdbc.sql("SELECT park_reason FROM outbox_events WHERE id = :id")
+                .param("id", eventId)
+                .query((rs, row) -> Optional.ofNullable(rs.getString("park_reason")))
+                .single();
+    }
+
+    private double parkedGauge() {
+        return meters.get("ledgerly.outbox.parked").gauge().value();
     }
 
     private double pendingGauge() {

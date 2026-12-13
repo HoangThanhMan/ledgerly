@@ -12,9 +12,11 @@ import dev.ledgerly.ledger.PostingResult;
 import dev.ledgerly.payments.internal.domain.PaymentStatus;
 import dev.ledgerly.payments.internal.persistence.PaymentRepository;
 import dev.ledgerly.payments.internal.persistence.PaymentRepository.PaymentRow;
+import dev.ledgerly.payments.internal.persistence.RefundRepository;
 import dev.ledgerly.shared.Money;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
@@ -33,16 +35,19 @@ public class PaymentService {
     public static final String READ_SCOPE = "payments:read";
 
     private final PaymentRepository payments;
+    private final RefundRepository refunds;
     private final LedgerApi ledger;
     private final Merchants merchants;
     private final Duration riskTimeout;
 
     PaymentService(
             PaymentRepository payments,
+            RefundRepository refunds,
             LedgerApi ledger,
             Merchants merchants,
             @Value("${ledgerly.payments.risk-timeout:30s}") Duration riskTimeout) {
         this.payments = payments;
+        this.refunds = refunds;
         this.ledger = ledger;
         this.merchants = merchants;
         this.riskTimeout = riskTimeout;
@@ -120,6 +125,62 @@ public class PaymentService {
             case Requester.MerchantKey key -> key.merchantId().equals(merchantId);
         };
         return visible ? new PaymentLookup.Found(PaymentView.of(payment.get())) : new PaymentLookup.NotFound();
+    }
+
+    /**
+     * The payments of the merchant the requester acts for, newest first, a page of at most {@code limit}: an API key
+     * of the merchant with {@value #READ_SCOPE}, or a token that acts for it. Operators see one merchant's payments
+     * the same way, by acting for it.
+     *
+     * @param status only payments in this status, if given
+     * @param after only payments older than this one, if given: the {@code nextCursor} of the page before
+     */
+    @Transactional(readOnly = true)
+    public PaymentListing list(Requester requester, @Nullable PaymentStatus status, @Nullable UUID after, int limit) {
+        UUID merchantId;
+        switch (requester) {
+            case Requester.MerchantKey key -> {
+                if (!key.allows(READ_SCOPE)) {
+                    return new PaymentListing.MissingScope(READ_SCOPE);
+                }
+                merchantId = key.merchantId();
+            }
+            case Requester.User user -> {
+                Caller.Acting acting = user.caller().acting();
+                if (acting == null) {
+                    return new PaymentListing.NotActingForAMerchant();
+                }
+                merchantId = acting.merchantId();
+            }
+        }
+        // One payment more than asked for tells whether another page follows, without a second query.
+        List<PaymentView> found = payments.byMerchant(merchantId, status, after, limit + 1).stream()
+                .map(PaymentView::of)
+                .toList();
+        if (found.size() <= limit) {
+            return new PaymentListing.Listed(new PaymentPage(found, null));
+        }
+        List<PaymentView> page = found.subList(0, limit);
+        return new PaymentListing.Listed(new PaymentPage(page, page.getLast().id()));
+    }
+
+    /** The refunds of a payment, oldest first, to whoever may see the payment (see {@link #find}). */
+    @Transactional(readOnly = true)
+    public RefundListing refunds(Requester requester, UUID paymentId) {
+        return switch (find(requester, paymentId)) {
+            case PaymentLookup.Found found ->
+                new RefundListing.Listed(refunds.byPayment(paymentId).stream()
+                        .map(refund -> new RefundView(
+                                refund.id(),
+                                refund.paymentId(),
+                                Money.of(
+                                        refund.amount(),
+                                        found.payment().amount().currency()),
+                                refund.createdAt()))
+                        .toList());
+            case PaymentLookup.NotFound notFound -> new RefundListing.NotFound();
+            case PaymentLookup.MissingScope missing -> new RefundListing.MissingScope(missing.scope());
+        };
     }
 
     /**

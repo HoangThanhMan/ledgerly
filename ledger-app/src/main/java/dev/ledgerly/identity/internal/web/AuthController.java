@@ -4,7 +4,6 @@ import dev.ledgerly.identity.Caller;
 import dev.ledgerly.identity.internal.application.JwtIssuer;
 import dev.ledgerly.identity.internal.application.LoginResult;
 import dev.ledgerly.identity.internal.application.MerchantService;
-import dev.ledgerly.identity.internal.application.RegisterResult;
 import dev.ledgerly.identity.internal.application.UserService;
 import dev.ledgerly.shared.problem.ProblemException;
 import dev.ledgerly.shared.problem.ProblemResponses;
@@ -45,22 +44,25 @@ class AuthController {
     }
 
     @Operation(operationId = "register", summary = "Sign up", description = """
-            Creates a user. Emails are unique regardless of case. Every user is a CUSTOMER. Signing up does not \
-            sign in: call `login` next.""")
-    @ApiResponse(responseCode = "201", description = "The user was created.")
-    @ProblemResponses(ProblemType.EMAIL_TAKEN)
+            Creates a user, unless one with this email exists. Emails are unique regardless of case. Every user is \
+            a CUSTOMER. Signing up does not sign in: call `login` next.
+
+            The answer is the same whether the email was new or already registered, and takes as long, so the \
+            API does not tell which emails are registered. A user who signed up before keeps their password: \
+            `login` with the new one fails.""")
+    @ApiResponse(
+            responseCode = "202",
+            description = "The email can sign in with this password, unless it was registered before.")
+    @ProblemResponses(ProblemType.VALIDATION_ERROR)
     @PostMapping("/register")
-    @ResponseStatus(HttpStatus.CREATED)
-    UserResponse register(@Valid @RequestBody RegisterRequest request) {
+    @ResponseStatus(HttpStatus.ACCEPTED)
+    void register(@Valid @RequestBody RegisterRequest request) {
         if (request.password().getBytes(StandardCharsets.UTF_8).length > MAX_PASSWORD_BYTES) {
             throw new ProblemException(
                     ProblemType.VALIDATION_ERROR, "password must be at most " + MAX_PASSWORD_BYTES + " bytes in UTF-8");
         }
-        return switch (users.register(request.email(), request.password())) {
-            case RegisterResult.Registered registered -> UserResponse.from(registered.user());
-            case RegisterResult.EmailTaken taken ->
-                throw new ProblemException(ProblemType.EMAIL_TAKEN, "A user with email " + taken.email() + " exists");
-        };
+        // Registered or taken: the caller is told neither.
+        users.register(request.email(), request.password());
     }
 
     @Operation(operationId = "login", summary = "Sign in", description = """

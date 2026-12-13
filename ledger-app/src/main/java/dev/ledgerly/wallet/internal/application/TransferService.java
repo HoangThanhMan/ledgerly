@@ -3,6 +3,7 @@ package dev.ledgerly.wallet.internal.application;
 import dev.ledgerly.contracts.Topics;
 import dev.ledgerly.contracts.TransferCompleted;
 import dev.ledgerly.identity.Caller;
+import dev.ledgerly.identity.Role;
 import dev.ledgerly.ledger.AccountView;
 import dev.ledgerly.ledger.EntryView;
 import dev.ledgerly.ledger.LedgerApi;
@@ -21,6 +22,7 @@ import java.util.Currency;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionSynchronization;
@@ -29,15 +31,19 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
 /**
  * Moves money between wallets, and into a wallet from the funding account.
  *
- * <p>Money leaves a wallet only at the request of its owner, but may be paid into anyone's wallet. A user deposits
- * into their own wallets only. A wallet the caller may not use is reported as not found.
+ * <p>Money leaves a wallet only at the request of its owner, but may be paid into anyone's wallet. A wallet the caller
+ * may not use is reported as not found.
+ *
+ * <p>A deposit creates money from the funding account. An operator may deposit into any wallet. A customer may
+ * deposit into their own wallets only, and only where {@code ledgerly.deposits.self-service} allows it: in
+ * development and the demo, where the money is not real.
  *
  * <p>Both parties are checked to be user wallets before posting: the ledger itself would let a system account that
  * may go negative pay out without limit. Whether the source can afford the amount is left to the ledger, which
  * decides and writes in one database transaction.
  *
  * <p>A completed transfer is announced with a {@code TransferCompleted} event, written to the outbox in the same
- * transaction as the ledger entries. Deposits are internal seeding and announce nothing.
+ * transaction as the ledger entries. Deposits announce nothing.
  */
 @Service
 public class TransferService {
@@ -46,12 +52,19 @@ public class TransferService {
     private final WalletService wallets;
     private final OutboxWriter outbox;
     private final MeterRegistry meters;
+    private final boolean selfServiceDeposits;
 
-    TransferService(LedgerApi ledger, WalletService wallets, OutboxWriter outbox, MeterRegistry meters) {
+    TransferService(
+            LedgerApi ledger,
+            WalletService wallets,
+            OutboxWriter outbox,
+            MeterRegistry meters,
+            @Value("${ledgerly.deposits.self-service:false}") boolean selfServiceDeposits) {
         this.ledger = ledger;
         this.wallets = wallets;
         this.outbox = outbox;
         this.meters = meters;
+        this.selfServiceDeposits = selfServiceDeposits;
     }
 
     /** Transactional so that the ledger entries and the event commit together, whoever the caller is. */
@@ -137,7 +150,11 @@ public class TransferService {
     }
 
     public DepositResult deposit(Caller caller, UUID walletId, Money amount) {
-        Optional<AccountView> wallet = wallets.findOwned(walletId, caller.userId());
+        boolean operator = caller.role() == Role.OPS;
+        if (!operator && !selfServiceDeposits) {
+            return new DepositResult.NotAllowed();
+        }
+        Optional<AccountView> wallet = operator ? wallets.find(walletId) : wallets.findOwned(walletId, caller.userId());
         if (wallet.isEmpty()) {
             return new DepositResult.WalletNotFound(walletId);
         }

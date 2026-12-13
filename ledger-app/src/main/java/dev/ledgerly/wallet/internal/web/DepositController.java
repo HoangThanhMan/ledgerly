@@ -3,6 +3,7 @@ package dev.ledgerly.wallet.internal.web;
 import dev.ledgerly.idempotency.IdempotentRequests;
 import dev.ledgerly.idempotency.IdempotentRequests.Reply;
 import dev.ledgerly.identity.Caller;
+import dev.ledgerly.shared.problem.ProblemException;
 import dev.ledgerly.shared.problem.ProblemResponses;
 import dev.ledgerly.shared.problem.ProblemType;
 import dev.ledgerly.shared.runtime.AppRole;
@@ -10,6 +11,7 @@ import dev.ledgerly.shared.runtime.RunsIn;
 import dev.ledgerly.wallet.internal.application.DepositResult.BalanceLimitExceeded;
 import dev.ledgerly.wallet.internal.application.DepositResult.Completed;
 import dev.ledgerly.wallet.internal.application.DepositResult.CurrencyMismatch;
+import dev.ledgerly.wallet.internal.application.DepositResult.NotAllowed;
 import dev.ledgerly.wallet.internal.application.DepositResult.WalletNotFound;
 import dev.ledgerly.wallet.internal.application.TransferService;
 import io.swagger.v3.oas.annotations.Operation;
@@ -29,10 +31,14 @@ import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
-/** Internal deposits from the funding account: the way to put money into wallets in development and tests. */
+/**
+ * Deposits from the funding account: how operators credit a wallet, and how wallets get money in development, tests
+ * and the demo, where customers may deposit too.
+ */
 @Tag(
         name = ApiDocumentation.DEPOSITS,
-        description = "Put money into wallets from the system funding account. For development, tests and demos.")
+        description = "Put money into wallets from the system funding account: operators, and customers where the"
+                + " money is not real.")
 @RunsIn(AppRole.API)
 @RestController
 @RequestMapping("/v1/admin/deposits")
@@ -48,9 +54,13 @@ class DepositController {
 
     @Operation(operationId = "createDeposit", summary = "Deposit money into a wallet", description = """
             Credits the wallet and debits the system funding account, which is allowed to go negative, in one \
-            database transaction. This is how wallets get money in development, tests and demos: no bank is \
-            involved. A user may deposit into their own wallets only: a wallet of someone else answers \
-            `wallet-not-found`, like one that does not exist.
+            database transaction. No bank is involved: this is how operators credit a wallet, and how wallets \
+            get money in development and in the demo.
+
+            An operator may deposit into any wallet. A customer may deposit into their own wallets only, and only \
+            where the server allows it (`ledgerly.deposits.self-service`, on in development and the demo): \
+            elsewhere a customer gets `forbidden`. A wallet of someone else answers `wallet-not-found`, like one \
+            that does not exist.
 
             The call needs an `Idempotency-Key`, with the same rules as a transfer: a retry with the same key \
             returns the stored response with `Idempotent-Replayed: true` and credits nothing again. The response \
@@ -68,6 +78,7 @@ class DepositController {
                             schema = @Schema(type = "string", allowableValues = "true")))
     @ProblemResponses({
         ProblemType.UNAUTHENTICATED,
+        ProblemType.FORBIDDEN,
         ProblemType.WALLET_NOT_FOUND,
         ProblemType.IDEMPOTENCY_IN_PROGRESS,
         ProblemType.IDEMPOTENCY_KEY_REUSED,
@@ -92,6 +103,8 @@ class DepositController {
             case Completed completed ->
                 new Reply.Created(completed.deposit().id(), DepositResponse.from(completed.deposit()));
             case WalletNotFound notFound -> new Reply.Rejected(WalletProblems.walletNotFound(notFound.walletId()));
+            case NotAllowed notAllowed ->
+                new Reply.Rejected(new ProblemException(ProblemType.FORBIDDEN, "Only an operator may deposit here"));
             case BalanceLimitExceeded exceeded ->
                 new Reply.Rejected(WalletProblems.balanceLimitExceeded(exceeded.walletId()));
             case CurrencyMismatch mismatch ->

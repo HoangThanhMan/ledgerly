@@ -8,6 +8,10 @@ public class EventPublishException extends RuntimeException {
     private static final long serialVersionUID = 1L;
 
     EventPublishException(UUID eventId, String topic, Throwable cause) {
-        super("event " + eventId + " was not acknowledged by topic " + topic, cause);
+        this("event " + eventId + " was not acknowledged by topic " + topic, cause);
+    }
+
+    EventPublishException(String message, Throwable cause) {
+        super(message, cause);
     }
 }

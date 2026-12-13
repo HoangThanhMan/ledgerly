@@ -40,16 +40,30 @@ public final class MerchantDriver {
         return (String) requireNonNull(switched.get("accessToken"));
     }
 
-    /** Adds a user to the merchant, as its owner, whose token acts for it. */
+    /**
+     * Makes a user of {@link AuthDriver#signUp} a member of the merchant: its owner, whose token acts for it, invites
+     * the user's email, and the user accepts.
+     */
     public static void addMember(RestTestClient client, String ownerToken, UUID merchant, String email, String role) {
-        AuthDriver.withToken(client, ownerToken)
+        Map<String, Object> invitation = body(
+                invite(client, ownerToken, merchant, email, role).expectStatus().isCreated());
+        AuthDriver.withToken(client, AuthDriver.login(client, email))
                 .post()
-                .uri("/v1/merchants/{id}/members", merchant)
-                .contentType(MediaType.APPLICATION_JSON)
-                .body(Map.of("email", email, "role", role))
+                .uri("/v1/invitations/{id}/accept", requireNonNull(invitation.get("id")))
                 .exchange()
                 .expectStatus()
-                .isCreated();
+                .isOk();
+    }
+
+    /** Invites an email to the merchant, as its owner, whose token acts for it. */
+    public static RestTestClient.ResponseSpec invite(
+            RestTestClient client, String ownerToken, UUID merchant, String email, String role) {
+        return AuthDriver.withToken(client, ownerToken)
+                .post()
+                .uri("/v1/merchants/{id}/invitations", merchant)
+                .contentType(MediaType.APPLICATION_JSON)
+                .body(Map.of("email", email, "role", role))
+                .exchange();
     }
 
     /** Makes a user a platform operator. There is no API for it. The user signs in again to get a token that says so. */

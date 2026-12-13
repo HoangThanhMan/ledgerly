@@ -5,8 +5,10 @@ import static dev.ledgerly.wallet.WalletApiDriver.expectProblem;
 import static java.util.Objects.requireNonNull;
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.nimbusds.jwt.SignedJWT;
 import dev.ledgerly.AbstractIntegrationTest;
 import java.nio.charset.StandardCharsets;
+import java.text.ParseException;
 import java.util.Locale;
 import java.util.Map;
 import java.util.UUID;
@@ -27,40 +29,54 @@ class AuthApiIT extends AbstractIntegrationTest {
     }
 
     @Test
-    void registerReturnsTheUser() {
+    void registeredUserSignsInWithTheirEmailInAnyCase() {
         String email = uniqueEmail("An");
 
-        RestTestClient.ResponseSpec response = register(Map.of("email", email, "password", PASSWORD));
+        register(Map.of("email", email, "password", PASSWORD))
+                .expectStatus()
+                .isAccepted()
+                .expectBody()
+                .isEmpty();
 
-        response.expectStatus().isCreated();
-        Map<String, Object> user = body(response);
-        assertThat(user)
-                .containsEntry("email", email.toLowerCase(Locale.ROOT))
-                .containsEntry("role", "CUSTOMER")
-                .containsKey("id")
-                .doesNotContainKeys("password", "passwordHash");
+        login(email.toLowerCase(Locale.ROOT), PASSWORD).expectStatus().isOk();
     }
 
     /** Every user is a customer. A role in the request is ignored, so no one can sign up with more rights. */
     @Test
-    void registeringWithARoleStillGivesACustomer() {
-        Map<String, Object> user =
-                body(register(Map.of("email", uniqueEmail("organizer"), "password", PASSWORD, "role", "ORGANIZER"))
-                        .expectStatus()
-                        .isCreated());
+    void registeringWithARoleStillGivesACustomer() throws ParseException {
+        String email = uniqueEmail("organizer");
+        register(Map.of("email", email, "password", PASSWORD, "role", "ORGANIZER"))
+                .expectStatus()
+                .isAccepted();
 
-        assertThat(user).containsEntry("role", "CUSTOMER");
+        String token = (String) requireNonNull(
+                body(login(email, PASSWORD).expectStatus().isOk()).get("accessToken"));
+
+        assertThat(SignedJWT.parse(token).getJWTClaimsSet().getStringClaim("role"))
+                .isEqualTo("CUSTOMER");
     }
 
+    /**
+     * Signing up again with a registered email, in any case, gets the very answer a new email gets, and changes
+     * nothing: the first password still signs in, the second does not.
+     */
     @Test
-    void emailIsCaseInsensitivelyUnique() {
+    void registeredEmailGetsTheSameAnswerAsANewOne() {
         String email = uniqueEmail("a");
-        register(Map.of("email", email, "password", PASSWORD)).expectStatus().isCreated();
+        register(Map.of("email", email, "password", PASSWORD))
+                .expectStatus()
+                .isAccepted()
+                .expectBody()
+                .isEmpty();
 
-        expectProblem(
-                register(Map.of("email", email.toUpperCase(Locale.ROOT), "password", PASSWORD)),
-                HttpStatus.CONFLICT,
-                "email-taken");
+        register(Map.of("email", email.toUpperCase(Locale.ROOT), "password", "another-password"))
+                .expectStatus()
+                .isAccepted()
+                .expectBody()
+                .isEmpty();
+
+        login(email, PASSWORD).expectStatus().isOk();
+        expectProblem(login(email, "another-password"), HttpStatus.UNAUTHORIZED, "invalid-credentials");
     }
 
     @Test
@@ -85,7 +101,7 @@ class AuthApiIT extends AbstractIntegrationTest {
     @Test
     void loginReturnsABearerToken() {
         String email = uniqueEmail("login");
-        register(Map.of("email", email, "password", PASSWORD)).expectStatus().isCreated();
+        register(Map.of("email", email, "password", PASSWORD)).expectStatus().isAccepted();
 
         Map<String, Object> token = body(
                 login(email.toUpperCase(Locale.ROOT), PASSWORD).expectStatus().isOk());
@@ -97,7 +113,7 @@ class AuthApiIT extends AbstractIntegrationTest {
     @Test
     void wrongPasswordAndUnknownEmailLookTheSame() {
         String email = uniqueEmail("known");
-        register(Map.of("email", email, "password", PASSWORD)).expectStatus().isCreated();
+        register(Map.of("email", email, "password", PASSWORD)).expectStatus().isAccepted();
 
         String wrongPassword = rawProblem(login(email, "wrong-password"));
         String unknownEmail = rawProblem(login(uniqueEmail("unknown"), PASSWORD));

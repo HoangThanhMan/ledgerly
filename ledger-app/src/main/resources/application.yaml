@@ -6,17 +6,15 @@ spring:
       enabled: true
   datasource:
     url: jdbc:postgresql://localhost:5433/ledger
-    username: ledgerly
-    password: ledgerly
-    hikari:
-      # Every connection of the application runs as ledgerly_app, which row-level security applies to (see
-      # V10__application_role.sql). Without this the application would run as the owner of the tables and see every
-      # merchant's rows.
-      connection-init-sql: SET ROLE ledgerly_app
+    # The application logs in as ledgerly_app, which row-level security applies to: neither the owner of the tables
+    # nor a superuser. Its password is set from here after the migrations (see ApplicationLogin). This value is for
+    # development only: anywhere else set SPRING_DATASOURCE_PASSWORD.
+    username: ledgerly_app
+    password: ledgerly_app
   flyway:
-    # Migrations run as the owner of the tables, on a connection of their own that does not switch role.
-    user: ${spring.datasource.username}
-    password: ${spring.datasource.password}
+    # Migrations run as the owner of the tables, on a connection of their own.
+    user: ledgerly
+    password: ledgerly
   jpa:
     open-in-view: false
     hibernate:
@@ -106,8 +104,19 @@ ledgerly:
     password:
       # Cost factor of the BCrypt password hashes: each step doubles the time to hash and to check a password.
       bcrypt-strength: 10
+  merchants:
+    # How long an invitation to join a merchant can be accepted.
+    invitation-ttl: 7d
+  deposits:
+    # Whether customers may deposit into their own wallets (POST /v1/admin/deposits), creating money from nothing.
+    # On here because the money of development and of the demo is not real. Anywhere it is, set
+    # LEDGERLY_DEPOSITS_SELF_SERVICE=false: then only operators deposit.
+    self-service: true
   ledger:
     # How long a posting waits for the row locks on its accounts before it gives up with 503.
+    lock-timeout: 2s
+  payments:
+    # How long deciding or refunding a payment waits for the lock on the payment's row before it gives up with 503.
     lock-timeout: 2s
   idempotency:
     # How long the request that claimed a key may hold it. After that a retry with the same key takes it over.
@@ -128,6 +137,17 @@ ledgerly:
       backoff:
         initial: 200ms
         max: 30s
+    cleanup:
+      # How long published events stay in the outbox. Unpublished and parked events are never deleted.
+      retention: 7d
+      interval: 1h
+  notifications:
+    processed-events:
+      # How long a handled event is remembered, so that another delivery of it is recognized as a duplicate. Longer
+      # than Kafka keeps the topic (7 days by default): past that, the event cannot be delivered again.
+      retention: 14d
+      cleanup:
+        interval: 1h
 
 ---
 # Sends metrics and traces to an OpenTelemetry collector. Start one with:

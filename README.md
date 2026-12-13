@@ -101,7 +101,8 @@ sequenceDiagram
 - **Safe retries.** Every request that moves money carries an `Idempotency-Key`. Sending it again returns the first
   result instead of moving money twice.
 - **No lost events.** Each transfer writes exactly one event in its own transaction, published to Kafka afterwards
-  (transactional outbox).
+  (transactional outbox). An event Kafka refuses for good, such as one too large for the broker, is parked with the
+  reason and counted in a metric, instead of holding back every event behind it.
 - **No duplicate notifications.** The worker remembers which events it has already handled.
 - **Private wallets.** Users can only see and spend from their own wallets.
 - **Merchants stay apart.** The application connects to PostgreSQL as a role that row-level security applies to, and
@@ -121,19 +122,23 @@ and after every load test, a set of SQL queries checks that the ledger still hol
 | `POST` | `/v1/auth/register`, `/v1/auth/login` | Sign up, sign in |
 | `POST`, `GET` | `/v1/wallets` | Open a wallet, list my wallets |
 | `GET` | `/v1/wallets/{id}`, `/v1/wallets/{id}/entries` | Balance and history |
-| `POST` | `/v1/admin/deposits` | Deposit demo money into one of my wallets |
+| `POST` | `/v1/admin/deposits` | Deposit into a wallet: operators into any, customers into their own where allowed |
 | `POST` | `/v1/transfers` | Send money to another wallet |
 | `GET` | `/v1/transfers/{id}` | One of my transfers |
 | `POST`, `GET` | `/v1/merchants` | Create a merchant, list my merchants |
 | `POST` | `/v1/auth/switch-merchant` | A token that acts for one of my merchants |
 | `GET` | `/v1/merchants/current` | The merchant a token or an API key acts for |
-| `GET`, `POST`, `DELETE` | `/v1/merchants/{id}/members` | The members of a merchant |
+| `GET`, `DELETE` | `/v1/merchants/{id}/members` | The members of a merchant |
+| `POST`, `GET`, `DELETE` | `/v1/merchants/{id}/invitations` | Invite an email to a merchant, list or revoke the invitations |
+| `GET`, `POST` | `/v1/invitations`, `/v1/invitations/{id}/accept` | The invitations addressed to me; accept one |
 | `GET`, `POST`, `DELETE` | `/v1/merchants/{id}/api-keys` | The API keys of a merchant |
 | `PUT` | `/v1/merchants/{id}/plan` | Change a merchant's plan (operators only) |
 | `POST` | `/v1/payments` | Pay a merchant from one of my wallets (202: the money is held) |
+| `GET` | `/v1/payments?status=&after=&limit=` | The payments of the merchant I act for, newest first |
 | `GET` | `/v1/payments/{id}?wait=2s` | A payment, waiting briefly for its decision |
 | `POST` | `/v1/payments/{id}/review` | Approve or decline a payment in review (operators only) |
 | `POST` | `/v1/payments/{id}/refunds` | Refund a captured payment, in full or in part |
+| `GET` | `/v1/payments/{id}/refunds` | The refunds of a payment, oldest first |
 
 Requests other than sign-up and sign-in need an `Authorization: Bearer <token>` header; a merchant's servers send
 `Authorization: ApiKey <key>` instead. Requests that move money also
@@ -217,7 +222,8 @@ ArchUnit, jqwik, k6, OpenTelemetry with Grafana, nginx, Docker Compose, GitHub A
 
 ## Limitations
 
-- Money is demo money only: there is no connection to a bank, and any user can deposit into their own wallets.
+- Money is demo money only: there is no connection to a bank. In development and the demo any user can deposit into
+  their own wallets; with `LEDGERLY_DEPOSITS_SELF_SERVICE=false` only operators can.
 - Only one currency (VND).
 - Payments are screened by a single rule, the merchant's plan limit; there are no fraud rules yet.
 - Payments publish no events, so merchants are not notified: they read a payment, or wait for it with `?wait=`.

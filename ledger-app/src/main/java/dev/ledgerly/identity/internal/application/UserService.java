@@ -36,7 +36,8 @@ public class UserService {
     }
 
     /**
-     * Creates a user, unless one with the same email exists.
+     * Creates a user, unless one with the same email exists. Either way the password is hashed first, so both
+     * outcomes take as long: the time of the answer does not tell whether the email was registered.
      *
      * @param password at most 72 bytes in UTF-8: BCrypt ignores the rest
      */

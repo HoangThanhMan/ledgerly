@@ -26,9 +26,11 @@ final class MerchantRequests {
             @NotNull @Schema(description = "A merchant the caller is a member of.")
             UUID merchantId) {}
 
-    @Schema(description = "A registered user to add to the merchant.")
-    record AddMember(
-            @NotBlank @Email @Size(max = 254) @Schema(description = "The user's email.", example = "an@example.com")
+    @Schema(description = "The email to invite to the merchant, and the role it is to have there.")
+    record Invite(
+            @NotBlank @Email @Size(max = 254) @Schema(
+                    description = "The email the invited user signs in with, or will sign up with.",
+                    example = "an@example.com")
             String email,
 
             @NotNull @Schema(description = "OWNER manages members and API keys; STAFF only looks.")

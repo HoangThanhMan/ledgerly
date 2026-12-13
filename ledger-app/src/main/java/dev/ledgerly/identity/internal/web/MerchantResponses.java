@@ -6,6 +6,7 @@ import dev.ledgerly.identity.internal.application.MerchantService.Membership;
 import dev.ledgerly.identity.internal.application.MerchantService.MerchantView;
 import dev.ledgerly.identity.internal.application.MerchantService.Plan;
 import dev.ledgerly.identity.internal.persistence.ApiKeyRepository.ApiKeyRow;
+import dev.ledgerly.identity.internal.persistence.InvitationRepository.InvitationRow;
 import dev.ledgerly.identity.internal.persistence.MerchantRepository.MemberRow;
 import io.swagger.v3.oas.annotations.media.Schema;
 import java.time.Instant;
@@ -84,6 +85,40 @@ final class MerchantResponses {
     @Schema(description = "The members of a merchant.")
     record MemberListResponse(
             @Schema(description = "Oldest member first.") List<MemberResponse> items) {}
+
+    @Schema(description = "An invitation to join a merchant, waiting for the user with its email to accept it.")
+    record InvitationResponse(
+            @Schema(description = "The invitation's id.") UUID id,
+            @Schema(description = "The merchant's id.") UUID merchantId,
+            @Schema(description = "The merchant's name.") String merchantName,
+
+            @Schema(description = "The email invited, in lower case.")
+            String email,
+
+            @Schema(description = "The role the user will have. " + MEMBER_ROLE)
+            MemberRole role,
+
+            @Schema(description = "When the invitation was made.")
+            Instant createdAt,
+
+            @Schema(description = "Until when it can be accepted.")
+            Instant expiresAt) {
+
+        static InvitationResponse from(InvitationRow invitation) {
+            return new InvitationResponse(
+                    invitation.id(),
+                    invitation.merchantId(),
+                    invitation.merchantName(),
+                    invitation.email(),
+                    invitation.role(),
+                    invitation.createdAt(),
+                    invitation.expiresAt());
+        }
+    }
+
+    @Schema(description = "Invitations that can still be accepted.")
+    record InvitationListResponse(
+            @Schema(description = "Oldest first.") List<InvitationResponse> items) {}
 
     @Schema(description = "An API key. Its secret is shown once, when it is created, and never again.")
     record ApiKeyResponse(

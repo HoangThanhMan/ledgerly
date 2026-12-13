@@ -1,5 +1,6 @@
 package dev.ledgerly.notifications.internal.persistence;
 
+import java.time.Duration;
 import java.util.UUID;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
@@ -28,6 +29,27 @@ public class NotificationRepository {
                 .param("eventType", eventType)
                 .update();
         return inserted == 1;
+    }
+
+    /**
+     * Forgets up to {@code limit} events handled more than {@code age} ago, oldest first. Rows another transaction has
+     * locked are skipped.
+     *
+     * @return how many records were deleted
+     */
+    public int deleteProcessedBefore(Duration age, int limit) {
+        return jdbc.sql("""
+                        DELETE FROM processed_events
+                        WHERE event_id IN (
+                            SELECT event_id FROM processed_events
+                            WHERE processed_at < now() - make_interval(secs => :seconds)
+                            ORDER BY processed_at
+                            LIMIT :limit
+                            FOR UPDATE SKIP LOCKED)
+                        """)
+                .param("seconds", age.toSeconds())
+                .param("limit", limit)
+                .update();
     }
 
     public void insertNotification(UUID accountId, String message) {

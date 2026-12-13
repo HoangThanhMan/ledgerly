@@ -7,9 +7,11 @@ import dev.ledgerly.identity.Requester;
 import dev.ledgerly.identity.Role;
 import dev.ledgerly.payments.internal.application.CreatePaymentResult;
 import dev.ledgerly.payments.internal.application.PaymentDecisions;
+import dev.ledgerly.payments.internal.application.PaymentListing;
 import dev.ledgerly.payments.internal.application.PaymentLookup;
 import dev.ledgerly.payments.internal.application.PaymentService;
 import dev.ledgerly.payments.internal.application.PaymentView;
+import dev.ledgerly.payments.internal.application.RefundListing;
 import dev.ledgerly.payments.internal.application.RefundResult;
 import dev.ledgerly.payments.internal.application.RefundService;
 import dev.ledgerly.payments.internal.domain.Decision;
@@ -29,11 +31,15 @@ import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.Max;
+import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.Pattern;
 import java.net.URI;
 import java.time.Duration;
+import java.util.List;
 import java.util.UUID;
 import java.util.regex.Matcher;
+import org.jspecify.annotations.Nullable;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -152,6 +158,41 @@ class PaymentController {
         };
     }
 
+    @Operation(operationId = "listPayments", summary = "List a merchant's payments", description = """
+            Returns the payments made to the merchant the caller acts for, newest first: one of its API keys with \
+            the scope `payments:read`, or a token that acts for it. A token that acts for no merchant gets \
+            `forbidden`. With `status`, only the payments in that status.
+
+            Pages are read by keyset, not by offset: take `nextCursor` from a page and pass it as `after` to get \
+            the next, older page. `nextCursor` is null on the last page. Payments made while you page only appear \
+            in front of the first page, so no page repeats or skips a payment. A payment may change status while \
+            you page: with `status`, it is listed as it was when its page was read.""")
+    @ApiResponse(responseCode = "200", description = "One page of payments, newest first.")
+    @ProblemResponses({ProblemType.VALIDATION_ERROR, ProblemType.UNAUTHENTICATED, ProblemType.FORBIDDEN})
+    @GetMapping
+    PaymentPageResponse list(
+            Requester requester,
+            @Parameter(description = "Return only payments in this status.") @RequestParam(required = false) @Nullable PaymentStatus status,
+            @Parameter(
+                            description = "Return only payments older than the payment with this id. Pass the"
+                                    + " `nextCursor` of the previous page. Leave it out for the first page.",
+                            example = "01a11ad9-80a1-7c3d-9e8f-1a2b3c4d5e6f")
+                    @RequestParam(required = false)
+                    @Nullable UUID after,
+            @Parameter(description = "Largest number of payments in the page, from 1 to 100.")
+                    @RequestParam(defaultValue = "50")
+                    @Min(1) @Max(100) int limit) {
+        return switch (payments.list(requester, status, after, limit)) {
+            case PaymentListing.Listed listed -> PaymentPageResponse.from(listed.page());
+            case PaymentListing.NotActingForAMerchant notActing ->
+                throw new ProblemException(
+                        ProblemType.FORBIDDEN,
+                        "Listing payments needs an API key, or a token that acts for a merchant");
+            case PaymentListing.MissingScope missing ->
+                throw new ProblemException(ProblemType.FORBIDDEN, "This API key lacks the scope " + missing.scope());
+        };
+    }
+
     @Operation(operationId = "getPayment", summary = "Read a payment", description = """
             Returns the payment to the customer who made it, to the merchant paid (a token that acts for it, or \
             one of its API keys with the scope `payments:read`) and to platform operators. Anyone else gets \
@@ -258,6 +299,30 @@ class PaymentController {
             case Requester.MerchantKey key -> key.keyId();
         };
         return idempotent.execute(scope, idempotencyKey, http, request, null, () -> refund(requester, id, request));
+    }
+
+    @Operation(operationId = "listRefunds", summary = "List the refunds of a payment", description = """
+            Returns the refunds of the payment, oldest first: empty for a payment never refunded. Whoever may read \
+            the payment may read its refunds: the customer who paid, the merchant paid (a token that acts for it, \
+            or one of its API keys with the scope `payments:read`) and platform operators.""")
+    @ApiResponse(responseCode = "200", description = "The refunds, oldest first.")
+    @ProblemResponses({
+        ProblemType.VALIDATION_ERROR,
+        ProblemType.UNAUTHENTICATED,
+        ProblemType.FORBIDDEN,
+        ProblemType.PAYMENT_NOT_FOUND
+    })
+    @GetMapping("/{id}/refunds")
+    List<RefundResponse> refunds(
+            Requester requester, @Parameter(description = "Id of the payment.") @PathVariable UUID id) {
+        return switch (payments.refunds(requester, id)) {
+            case RefundListing.Listed listed ->
+                listed.refunds().stream().map(RefundResponse::from).toList();
+            case RefundListing.NotFound notFound ->
+                throw new ProblemException(ProblemType.PAYMENT_NOT_FOUND, "Payment " + id + " does not exist");
+            case RefundListing.MissingScope missing ->
+                throw new ProblemException(ProblemType.FORBIDDEN, "This API key lacks the scope " + missing.scope());
+        };
     }
 
     private Reply refund(Requester requester, UUID id, RefundRequest request) {

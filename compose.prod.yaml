@@ -39,7 +39,9 @@ services:
     build: !reset null
     image: ${LEDGERLY_IMAGE:?set by the deploy job}
     environment: &app-environment
-      SPRING_DATASOURCE_PASSWORD: ${POSTGRES_PASSWORD}
+      # Migrations run as the owner of the tables; requests run as ledgerly_app, with a password of its own.
+      SPRING_FLYWAY_PASSWORD: ${POSTGRES_PASSWORD}
+      SPRING_DATASOURCE_PASSWORD: ${LEDGERLY_DB_APP_PASSWORD:?set LEDGERLY_DB_APP_PASSWORD in .env}
       LEDGERLY_SECURITY_JWT_SECRET: ${LEDGERLY_SECURITY_JWT_SECRET:?set LEDGERLY_SECURITY_JWT_SECRET in .env}
       # Visitors use HTTPS, which ends at Cloudflare. nginx says so in X-Forwarded-Proto, and with this the links the
       # application builds, such as the server URL in the OpenAPI document that Swagger UI calls, use https too.

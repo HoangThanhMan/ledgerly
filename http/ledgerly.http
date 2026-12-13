@@ -7,7 +7,7 @@
 @email = demo@example.com
 @password = demo-password-1
 
-### Sign up (once per email: a second time answers 409)
+### Sign up (202 whether or not the email was registered before, so the API does not reveal it)
 POST {{base}}/v1/auth/register
 Content-Type: application/json
 
@@ -114,12 +114,25 @@ Authorization: Bearer {{token}}
 GET {{base}}/v1/merchants/{{merchantId}}/members
 Authorization: Bearer {{merchantToken}}
 
-### Add a registered user as STAFF (sign them up first)
-POST {{base}}/v1/merchants/{{merchantId}}/members
+### Invite an email as STAFF: the same answer whether or not anyone has signed up with it
+# @name invitation
+POST {{base}}/v1/merchants/{{merchantId}}/invitations
 Authorization: Bearer {{merchantToken}}
 Content-Type: application/json
 
 {"email": "staff@example.com", "role": "STAFF"}
+
+### The merchant's pending invitations
+GET {{base}}/v1/merchants/{{merchantId}}/invitations
+Authorization: Bearer {{merchantToken}}
+
+### The invitations addressed to me (sign in as staff@example.com for this one and the next)
+GET {{base}}/v1/invitations
+Authorization: Bearer {{token}}
+
+### Accept an invitation: I become a member of the merchant
+POST {{base}}/v1/invitations/{{invitation.response.body.$.id}}/accept
+Authorization: Bearer {{token}}
 
 ### Create an API key: the answer is the only time its secret is shown
 # @name apiKey

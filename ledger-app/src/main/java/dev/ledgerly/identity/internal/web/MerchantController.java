@@ -5,7 +5,9 @@ import dev.ledgerly.identity.MemberRole;
 import dev.ledgerly.identity.Role;
 import dev.ledgerly.identity.internal.application.JwtIssuer;
 import dev.ledgerly.identity.internal.application.MerchantService;
-import dev.ledgerly.identity.internal.application.MerchantService.AddMemberResult;
+import dev.ledgerly.identity.internal.application.MerchantService.InviteResult;
+import dev.ledgerly.identity.internal.web.MerchantResponses.InvitationListResponse;
+import dev.ledgerly.identity.internal.web.MerchantResponses.InvitationResponse;
 import dev.ledgerly.identity.internal.web.MerchantResponses.MemberListResponse;
 import dev.ledgerly.identity.internal.web.MerchantResponses.MemberResponse;
 import dev.ledgerly.identity.internal.web.MerchantResponses.MembershipListResponse;
@@ -35,11 +37,15 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
-@Tag(name = "Merchants", description = "Create merchants, act for them, and manage their members.")
+@Tag(name = MerchantController.TAG, description = MerchantController.TAG_DESCRIPTION)
 @RunsIn(AppRole.API)
 @RestController
 @RequestMapping("/v1/merchants")
 class MerchantController {
+
+    static final String TAG = "Merchants";
+    static final String TAG_DESCRIPTION =
+            "Create merchants, act for them, manage their members, and accept invitations to join one.";
 
     private final MerchantService merchants;
 
@@ -108,32 +114,73 @@ class MerchantController {
                 merchants.members(merchantId).stream().map(MemberResponse::from).toList());
     }
 
-    @Operation(operationId = "addMember", summary = "Add a member", description = """
-            Adds a registered user to the merchant with the given role. Needs a token that acts for the merchant \
-            as OWNER.""")
-    @ApiResponse(responseCode = "201", description = "The user is a member now.")
+    @Operation(operationId = "inviteMember", summary = "Invite a member", description = """
+            Invites an email to join the merchant with the given role. The user who signs in with that email, \
+            whether they have an account now or sign up later, sees the invitation at `GET /v1/invitations` and \
+            becomes a member when they accept it. The answer is the same whether or not the email is registered.
+
+            An invitation can be accepted for 7 days. Needs a token that acts for the merchant as OWNER.""")
+    @ApiResponse(responseCode = "201", description = "The invitation waits for the user to accept it.")
     @ProblemResponses({
         ProblemType.UNAUTHENTICATED,
         ProblemType.FORBIDDEN,
         ProblemType.WRONG_MERCHANT,
-        ProblemType.UNKNOWN_USER,
-        ProblemType.ALREADY_MEMBER
+        ProblemType.ALREADY_MEMBER,
+        ProblemType.ALREADY_INVITED
     })
-    @PostMapping("/{merchantId}/members")
+    @PostMapping("/{merchantId}/invitations")
     @ResponseStatus(HttpStatus.CREATED)
-    MemberResponse addMember(
+    InvitationResponse invite(
             Caller caller,
             @Parameter(description = "The merchant's id.") @PathVariable UUID merchantId,
-            @Valid @RequestBody MerchantRequests.AddMember request) {
+            @Valid @RequestBody MerchantRequests.Invite request) {
         requireActingFor(caller, merchantId, MemberRole.OWNER);
-        return switch (merchants.addMember(merchantId, request.email(), request.role())) {
-            case AddMemberResult.Added added -> MemberResponse.from(added.member());
-            case AddMemberResult.UnknownUser unknown ->
-                throw new ProblemException(ProblemType.UNKNOWN_USER, "No user has email " + request.email());
-            case AddMemberResult.AlreadyMember already ->
+        return switch (merchants.invite(merchantId, caller.userId(), request.email(), request.role())) {
+            case InviteResult.Invited invited -> InvitationResponse.from(invited.invitation());
+            case InviteResult.AlreadyMember already ->
                 throw new ProblemException(
-                        ProblemType.ALREADY_MEMBER, "The user with email " + request.email() + " is a member");
+                        ProblemType.ALREADY_MEMBER, "A member of the merchant signs in with " + request.email());
+            case InviteResult.AlreadyInvited already ->
+                throw new ProblemException(
+                        ProblemType.ALREADY_INVITED, request.email() + " has a pending invitation to the merchant");
         };
+    }
+
+    @Operation(operationId = "listInvitations", summary = "List the pending invitations", description = """
+            Returns the merchant's invitations that can still be accepted, oldest first. Needs a token that acts \
+            for the merchant as OWNER.""")
+    @ApiResponse(responseCode = "200", description = "The pending invitations.")
+    @ProblemResponses({ProblemType.UNAUTHENTICATED, ProblemType.FORBIDDEN, ProblemType.WRONG_MERCHANT})
+    @GetMapping("/{merchantId}/invitations")
+    InvitationListResponse invitations(
+            Caller caller, @Parameter(description = "The merchant's id.") @PathVariable UUID merchantId) {
+        requireActingFor(caller, merchantId, MemberRole.OWNER);
+        return new InvitationListResponse(merchants.invitations(merchantId).stream()
+                .map(InvitationResponse::from)
+                .toList());
+    }
+
+    @Operation(operationId = "revokeInvitation", summary = "Revoke an invitation", description = """
+            Takes back an invitation that has not been accepted. Needs a token that acts for the merchant as \
+            OWNER.""")
+    @ApiResponse(responseCode = "204", description = "The invitation can no longer be accepted.")
+    @ProblemResponses({
+        ProblemType.UNAUTHENTICATED,
+        ProblemType.FORBIDDEN,
+        ProblemType.WRONG_MERCHANT,
+        ProblemType.INVITATION_NOT_FOUND
+    })
+    @DeleteMapping("/{merchantId}/invitations/{invitationId}")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    void revokeInvitation(
+            Caller caller,
+            @Parameter(description = "The merchant's id.") @PathVariable UUID merchantId,
+            @Parameter(description = "The invitation's id.") @PathVariable UUID invitationId) {
+        requireActingFor(caller, merchantId, MemberRole.OWNER);
+        if (!merchants.revokeInvitation(merchantId, invitationId)) {
+            throw new ProblemException(
+                    ProblemType.INVITATION_NOT_FOUND, "The merchant has no invitation " + invitationId);
+        }
     }
 
     @Operation(operationId = "removeMember", summary = "Remove a member", description = """
