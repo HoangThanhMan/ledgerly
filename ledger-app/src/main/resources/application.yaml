@@ -107,6 +107,9 @@ ledgerly:
   ledger:
     # How long a posting waits for the row locks on its accounts before it gives up with 503.
     lock-timeout: 2s
+  payments:
+    # How long deciding or refunding a payment waits for the lock on the payment's row before it gives up with 503.
+    lock-timeout: 2s
   idempotency:
     # How long the request that claimed a key may hold it. After that a retry with the same key takes it over.
     lease: 30s

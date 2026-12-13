@@ -43,6 +43,8 @@ Ledgerly is a wallet API again: the event ticketing that grew on top of the wall
 - The application logs in to PostgreSQL as `ledgerly_app`, with a password of its own
   (`SPRING_DATASOURCE_PASSWORD`), instead of logging in as the owner and switching role: a session could switch
   back with `RESET ROLE` and bypass row-level security. Flyway still runs as the owner
+- Deciding or refunding a payment waits at most `ledgerly.payments.lock-timeout` (2 s) for the payment's row, then
+  answers 503 with `Retry-After`, as postings already did for accounts
 
 ### Removed
 

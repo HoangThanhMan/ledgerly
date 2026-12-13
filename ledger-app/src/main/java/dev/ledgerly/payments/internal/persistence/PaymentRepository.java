@@ -3,8 +3,10 @@ package dev.ledgerly.payments.internal.persistence;
 import dev.ledgerly.payments.internal.domain.DeclineReason;
 import dev.ledgerly.payments.internal.domain.PaymentStatus;
 import dev.ledgerly.shared.Money;
+import dev.ledgerly.shared.database.RowLocks;
 import java.sql.ResultSet;
 import java.sql.SQLException;
+import java.time.Duration;
 import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
@@ -13,6 +15,7 @@ import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
 
@@ -43,9 +46,11 @@ public class PaymentRepository {
     public record Overdue(UUID id, PaymentStatus status) {}
 
     private final JdbcClient jdbc;
+    private final Duration lockTimeout;
 
-    PaymentRepository(JdbcClient jdbc) {
+    PaymentRepository(JdbcClient jdbc, @Value("${ledgerly.payments.lock-timeout:2s}") Duration lockTimeout) {
         this.jdbc = jdbc;
+        this.lockTimeout = lockTimeout;
     }
 
     /**
@@ -90,16 +95,24 @@ public class PaymentRepository {
      * the same payment, the second waits here and then finds the status changed. The payment row is always locked
      * before any account, so deciding a payment cannot deadlock with a posting.
      *
+     * <p>The wait for the lock is bounded by {@code ledgerly.payments.lock-timeout}.
+     *
      * @return the payment, or empty if it does not exist or is in another status
+     * @throws org.springframework.dao.CannotAcquireLockException if another transaction holds the payment for longer
      */
     public Optional<Locked> lockIn(UUID id, PaymentStatus expected) {
-        return jdbc.sql("SELECT " + COLUMNS + ", coalesce(CASE status WHEN 'PENDING_RISK' THEN risk_deadline"
-                        + " WHEN 'IN_REVIEW' THEN review_deadline END < now(), false) AS overdue"
-                        + " FROM payments WHERE id = :id AND status = :status FOR NO KEY UPDATE")
-                .param("id", id)
-                .param("status", expected.name())
-                .query((rs, row) -> new Locked(toRow(rs, row), rs.getBoolean("overdue")))
-                .optional();
+        return RowLocks.lockWithin(
+                jdbc,
+                lockTimeout,
+                "payment " + id,
+                () -> jdbc.sql("SELECT " + COLUMNS
+                                + ", coalesce(CASE status WHEN 'PENDING_RISK' THEN risk_deadline"
+                                + " WHEN 'IN_REVIEW' THEN review_deadline END < now(), false) AS overdue"
+                                + " FROM payments WHERE id = :id AND status = :status FOR NO KEY UPDATE")
+                        .param("id", id)
+                        .param("status", expected.name())
+                        .query((rs, row) -> new Locked(toRow(rs, row), rs.getBoolean("overdue")))
+                        .optional());
     }
 
     /** Marks a payment that {@link #lockIn} locked as captured. */
@@ -136,17 +149,23 @@ public class PaymentRepository {
 
     /**
      * Adds a refund to the payment, if it is captured and the refunds stay within its amount. The update locks the
-     * payment row, so of two refunds racing on one payment the second waits, then sees the first one's total.
+     * payment row, so of two refunds racing on one payment the second waits, then sees the first one's total. The
+     * wait is bounded as for {@link #lockIn}.
      *
      * @return whether the refund fits
+     * @throws org.springframework.dao.CannotAcquireLockException if another transaction holds the payment for longer
      */
     public boolean addRefunded(UUID id, long amount) {
-        return jdbc.sql("UPDATE payments SET refunded_amount = refunded_amount + :amount"
+        int updated = RowLocks.lockWithin(
+                jdbc,
+                lockTimeout,
+                "payment " + id,
+                () -> jdbc.sql("UPDATE payments SET refunded_amount = refunded_amount + :amount"
                                 + " WHERE id = :id AND status = 'CAPTURED' AND refunded_amount + :amount <= amount")
                         .param("amount", amount)
                         .param("id", id)
-                        .update()
-                == 1;
+                        .update());
+        return updated == 1;
     }
 
     /** Payments waiting for screening, the ones closest to their deadline first. */

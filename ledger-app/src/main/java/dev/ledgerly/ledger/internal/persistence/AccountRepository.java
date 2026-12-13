@@ -4,6 +4,7 @@ import dev.ledgerly.ledger.AccountType;
 import dev.ledgerly.ledger.AccountView;
 import dev.ledgerly.ledger.internal.domain.Account;
 import dev.ledgerly.shared.Money;
+import dev.ledgerly.shared.database.RowLocks;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.time.Duration;
@@ -14,7 +15,6 @@ import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 import org.springframework.dao.CannotAcquireLockException;
-import org.springframework.jdbc.UncategorizedSQLException;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
 
@@ -22,9 +22,6 @@ import org.springframework.stereotype.Repository;
 public class AccountRepository {
 
     private static final String VIEW_COLUMNS = "id, type, currency, balance, held, owner_id, created_at";
-
-    /** SQLSTATE that PostgreSQL raises when {@code lock_timeout} runs out. */
-    private static final String LOCK_NOT_AVAILABLE = "55P03";
 
     private final JdbcClient jdbc;
 
@@ -100,29 +97,19 @@ public class AccountRepository {
      * @throws CannotAcquireLockException if a lock is still held by another transaction when the timeout runs out
      */
     public List<Account> lockAll(Collection<UUID> ids, Duration lockTimeout) {
-        jdbc.sql("SELECT set_config('lock_timeout', :timeout, true)")
-                .param("timeout", lockTimeout.toMillis() + "ms")
-                .query(String.class)
-                .single();
-        try {
-            return jdbc.sql("SELECT id, currency, balance, held, allow_negative FROM accounts WHERE id = ANY (:ids)"
-                            + " ORDER BY id FOR NO KEY UPDATE")
-                    .param("ids", ids.toArray(UUID[]::new))
-                    .query((rs, row) -> new Account(
-                            rs.getObject("id", UUID.class),
-                            money(rs, "balance"),
-                            money(rs, "held"),
-                            rs.getBoolean("allow_negative")))
-                    .list();
-        } catch (UncategorizedSQLException e) {
-            // Spring does not translate this PostgreSQL state into its lock exceptions.
-            SQLException cause = e.getSQLException();
-            if (cause != null && LOCK_NOT_AVAILABLE.equals(cause.getSQLState())) {
-                throw new CannotAcquireLockException(
-                        "accounts " + ids + " stayed locked for longer than " + lockTimeout, e);
-            }
-            throw e;
-        }
+        return RowLocks.lockWithin(
+                jdbc,
+                lockTimeout,
+                "accounts " + ids,
+                () -> jdbc.sql("SELECT id, currency, balance, held, allow_negative FROM accounts WHERE id = ANY (:ids)"
+                                + " ORDER BY id FOR NO KEY UPDATE")
+                        .param("ids", ids.toArray(UUID[]::new))
+                        .query((rs, row) -> new Account(
+                                rs.getObject("id", UUID.class),
+                                money(rs, "balance"),
+                                money(rs, "held"),
+                                rs.getBoolean("allow_negative")))
+                        .list());
     }
 
     public void updateBalance(UUID id, long balance) {
