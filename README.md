@@ -132,9 +132,11 @@ and after every load test, a set of SQL queries checks that the ledger still hol
 | `GET`, `POST`, `DELETE` | `/v1/merchants/{id}/api-keys` | The API keys of a merchant |
 | `PUT` | `/v1/merchants/{id}/plan` | Change a merchant's plan (operators only) |
 | `POST` | `/v1/payments` | Pay a merchant from one of my wallets (202: the money is held) |
+| `GET` | `/v1/payments?status=&after=&limit=` | The payments of the merchant I act for, newest first |
 | `GET` | `/v1/payments/{id}?wait=2s` | A payment, waiting briefly for its decision |
 | `POST` | `/v1/payments/{id}/review` | Approve or decline a payment in review (operators only) |
 | `POST` | `/v1/payments/{id}/refunds` | Refund a captured payment, in full or in part |
+| `GET` | `/v1/payments/{id}/refunds` | The refunds of a payment, oldest first |
 
 Requests other than sign-up and sign-in need an `Authorization: Bearer <token>` header; a merchant's servers send
 `Authorization: ApiKey <key>` instead. Requests that move money also

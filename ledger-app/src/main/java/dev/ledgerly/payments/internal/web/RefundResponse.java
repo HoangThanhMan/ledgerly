@@ -1,6 +1,7 @@
 package dev.ledgerly.payments.internal.web;
 
 import dev.ledgerly.payments.internal.application.RefundResult;
+import dev.ledgerly.payments.internal.application.RefundView;
 import io.swagger.v3.oas.annotations.media.Schema;
 import java.time.Instant;
 import java.util.UUID;
@@ -24,6 +25,15 @@ record RefundResponse(
     static RefundResponse from(RefundResult.Refunded refund) {
         return new RefundResponse(
                 refund.refundId(),
+                refund.paymentId(),
+                Long.toString(refund.amount().amount()),
+                refund.amount().currency().getCurrencyCode(),
+                refund.createdAt());
+    }
+
+    static RefundResponse from(RefundView refund) {
+        return new RefundResponse(
+                refund.id(),
                 refund.paymentId(),
                 Long.toString(refund.amount().amount()),
                 refund.amount().currency().getCurrencyCode(),

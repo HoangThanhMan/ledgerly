@@ -91,6 +91,24 @@ public class PaymentRepository {
     }
 
     /**
+     * Payments of a merchant, newest first: those older than {@code after} if it is given, in {@code status} if it is
+     * given. Ids are UUIDv7, so their order is the order the payments were made in.
+     */
+    public List<PaymentRow> byMerchant(
+            UUID merchantId, @Nullable PaymentStatus status, @Nullable UUID after, int limit) {
+        return jdbc.sql("SELECT " + COLUMNS + " FROM payments WHERE merchant_id = :merchant"
+                        + " AND (CAST(:status AS text) IS NULL OR status = :status)"
+                        + " AND (CAST(:after AS uuid) IS NULL OR id < :after)"
+                        + " ORDER BY id DESC LIMIT :limit")
+                .param("merchant", merchantId)
+                .param("status", status == null ? null : status.name())
+                .param("after", after)
+                .param("limit", limit)
+                .query(PaymentRepository::toRow)
+                .list();
+    }
+
+    /**
      * Locks the payment until the transaction ends, if it is in the expected status. Of two transactions that decide
      * the same payment, the second waits here and then finds the status changed. The payment row is always locked
      * before any account, so deciding a payment cannot deadlock with a posting.
