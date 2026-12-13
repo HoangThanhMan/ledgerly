@@ -31,7 +31,7 @@ Ledgerly is a wallet API again: the event ticketing that grew on top of the wall
   amount paid, for the merchant's members, its API keys with `payments:write` and operators
 - A public demo on one server: `compose.prod.yaml` runs the images from the registry behind a Cloudflare tunnel, with
   limits per visitor in nginx; a release tag builds the image, deploys it and checks it through the public URL; the
-  data is dumped and reset every night (`infra/deploy`)
+  data is dumped and reset every night (`infra/deploy`). A tag deploys only a commit of `main` that CI passed
 - The outbox relay parks an event Kafka refuses for good, such as one larger than the broker accepts, with the
   reason, and goes on with the events behind it; `ledgerly.outbox.parked` counts the parked events
 - `GET /v1/payments` lists the payments of the merchant the caller acts for, newest first, page by page, optionally

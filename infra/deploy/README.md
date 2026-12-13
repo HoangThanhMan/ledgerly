@@ -109,7 +109,9 @@ Tag a commit of `main` that CI has passed, and push the tag:
 git tag v2.0.0 && git push origin v2.0.0
 ```
 
-The workflow copies the Compose files to `~/ledgerly`, runs [`release.sh`](release.sh) with the new image, which waits
+The workflow first checks that the tagged commit is on `main` and that CI's `Build & test` and `Container images`
+jobs passed on it, waiting for them if they are still running; otherwise it stops before building anything. It then
+copies the Compose files to `~/ledgerly`, runs [`release.sh`](release.sh) with the new image, which waits
 until every container is healthy, and finally asks for `/actuator/health` through the public URL. The job fails if any
 step does.
 
