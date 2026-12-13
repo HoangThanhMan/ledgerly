@@ -34,7 +34,9 @@ dependencies {
     implementation(libs.spring.boot.starter.webmvc)
     implementation(libs.springdoc.openapi.starter.webmvc.ui)
     implementation(libs.flyway.database.postgresql)
-    runtimeOnly(libs.postgresql)
+    // Also at compile time: the role the application logs in as gets its password through the driver.
+    implementation(libs.postgresql)
+    compileOnly(libs.checker.qual)
 
     testImplementation(libs.spring.boot.starter.actuator.test)
     testImplementation(libs.opentelemetry.sdk.testing)

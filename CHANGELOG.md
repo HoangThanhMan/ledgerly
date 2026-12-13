@@ -38,6 +38,9 @@ Ledgerly is a wallet API again: the event ticketing that grew on top of the wall
 - Every user has one role, `CUSTOMER` or `OPS` (an operator)
 - A deposit can only go into one of the caller's own wallets
 - Notifications are a module of `ledger-app`, run by the worker, and their tables are in the `ledger` database
+- The application logs in to PostgreSQL as `ledgerly_app`, with a password of its own
+  (`SPRING_DATASOURCE_PASSWORD`), instead of logging in as the owner and switching role: a session could switch
+  back with `RESET ROLE` and bypass row-level security. Flyway still runs as the owner
 
 ### Removed
 

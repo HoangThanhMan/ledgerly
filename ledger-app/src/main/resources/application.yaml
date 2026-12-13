@@ -6,17 +6,15 @@ spring:
       enabled: true
   datasource:
     url: jdbc:postgresql://localhost:5433/ledger
-    username: ledgerly
-    password: ledgerly
-    hikari:
-      # Every connection of the application runs as ledgerly_app, which row-level security applies to (see
-      # V10__application_role.sql). Without this the application would run as the owner of the tables and see every
-      # merchant's rows.
-      connection-init-sql: SET ROLE ledgerly_app
+    # The application logs in as ledgerly_app, which row-level security applies to: neither the owner of the tables
+    # nor a superuser. Its password is set from here after the migrations (see ApplicationLogin). This value is for
+    # development only: anywhere else set SPRING_DATASOURCE_PASSWORD.
+    username: ledgerly_app
+    password: ledgerly_app
   flyway:
-    # Migrations run as the owner of the tables, on a connection of their own that does not switch role.
-    user: ${spring.datasource.username}
-    password: ${spring.datasource.password}
+    # Migrations run as the owner of the tables, on a connection of their own.
+    user: ledgerly
+    password: ledgerly
   jpa:
     open-in-view: false
     hibernate:

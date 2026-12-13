@@ -62,7 +62,7 @@ As `deploy`, create the deploy directory and its `.env` from [`env.example`](env
 
 ```bash
 mkdir -p ~/ledgerly && cd ~/ledgerly
-nano .env                      # paste env.example, then fill in POSTGRES_PASSWORD, LEDGERLY_SECURITY_JWT_SECRET, TUNNEL_TOKEN
+nano .env                      # paste env.example, then fill in POSTGRES_PASSWORD, LEDGERLY_DB_APP_PASSWORD, LEDGERLY_SECURITY_JWT_SECRET, TUNNEL_TOKEN
 chmod 600 .env
 ```
 

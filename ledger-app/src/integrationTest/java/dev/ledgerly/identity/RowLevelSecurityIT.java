@@ -80,6 +80,20 @@ class RowLevelSecurityIT extends AbstractIntegrationTest {
                 .isFalse();
     }
 
+    /**
+     * A superuser or the owner that switched to the role could switch back with {@code RESET ROLE}, so the application
+     * logs in as the role itself.
+     */
+    @Test
+    void theApplicationCannotSwitchToARoleThatBypassesRowLevelSecurity() {
+        assertThat(jdbc.sql("SELECT session_user").query(String.class).single()).isEqualTo("ledgerly_app");
+
+        jdbc.sql("RESET ROLE").update();
+
+        assertThat(jdbc.sql("SELECT current_user").query(String.class).single()).isEqualTo("ledgerly_app");
+        assertThatThrownBy(() -> jdbc.sql("SET ROLE ledgerly").update()).isInstanceOf(DataAccessException.class);
+    }
+
     @Test
     void withoutAMerchantNoKeyIsVisible() {
         List<UUID> inATransaction = transaction.execute(status -> keyMerchants(jdbc));
