@@ -4,6 +4,8 @@ import dev.ledgerly.identity.Caller;
 import dev.ledgerly.shared.problem.ProblemException;
 import dev.ledgerly.shared.problem.ProblemResponses;
 import dev.ledgerly.shared.problem.ProblemType;
+import dev.ledgerly.shared.runtime.AppRole;
+import dev.ledgerly.shared.runtime.RunsIn;
 import dev.ledgerly.wallet.internal.application.OpenWalletResult.Opened;
 import dev.ledgerly.wallet.internal.application.OpenWalletResult.UnsupportedCurrency;
 import dev.ledgerly.wallet.internal.application.WalletService;
@@ -30,6 +32,7 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 @Tag(name = ApiDocumentation.WALLETS, description = "Open wallets, read their balance and their entry history.")
+@RunsIn(AppRole.API)
 @RestController
 @RequestMapping("/v1/wallets")
 class WalletController {

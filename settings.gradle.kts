@@ -19,5 +19,4 @@ rootProject.name = "ledgerly"
 include(
     "ledger-contracts",
     "ledger-app",
-    "notification-consumer",
 )

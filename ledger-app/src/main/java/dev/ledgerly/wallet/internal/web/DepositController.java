@@ -5,6 +5,8 @@ import dev.ledgerly.idempotency.IdempotentRequests.Reply;
 import dev.ledgerly.identity.Caller;
 import dev.ledgerly.shared.problem.ProblemResponses;
 import dev.ledgerly.shared.problem.ProblemType;
+import dev.ledgerly.shared.runtime.AppRole;
+import dev.ledgerly.shared.runtime.RunsIn;
 import dev.ledgerly.wallet.internal.application.DepositResult.BalanceLimitExceeded;
 import dev.ledgerly.wallet.internal.application.DepositResult.Completed;
 import dev.ledgerly.wallet.internal.application.DepositResult.CurrencyMismatch;
@@ -31,6 +33,7 @@ import org.springframework.web.bind.annotation.RestController;
 @Tag(
         name = ApiDocumentation.DEPOSITS,
         description = "Put money into wallets from the system funding account. For development, tests and demos.")
+@RunsIn(AppRole.API)
 @RestController
 @RequestMapping("/v1/admin/deposits")
 class DepositController {

@@ -1,15 +1,15 @@
 #!/usr/bin/env bash
 # A short tour of the API, printed step by step: sign up, open two wallets, deposit, transfer, retry the transfer
-# with the same Idempotency-Key, and read the notification the consumer wrote for the receiving wallet.
+# with the same Idempotency-Key, and read the notification the worker wrote for the receiving wallet.
 #
 #   docker compose --profile full up -d --wait
 #   scripts/demo.sh
 #
 # Every run signs up a new user, so it can run again and again. Needs curl, jq and docker compose.
-# Environment: LEDGER_APP_URL (http://localhost:8080), COMPOSE_PROJECT (ledgerly).
+# Environment: LEDGERLY_URL (http://localhost:8080), COMPOSE_PROJECT (ledgerly).
 set -euo pipefail
 
-API=${LEDGER_APP_URL:-http://localhost:8080}
+API=${LEDGERLY_URL:-http://localhost:8080}
 COMPOSE_PROJECT=${COMPOSE_PROJECT:-ledgerly}
 cd "$(dirname "$0")/.."
 
@@ -22,7 +22,7 @@ api() {
 post() { api -X POST "$API$1" -H 'Content-Type: application/json' "${@:2}"; }
 get() { api "$API$1" "${@:2}"; }
 key() { cat /proc/sys/kernel/random/uuid; }
-psql() { docker compose -p "$COMPOSE_PROJECT" exec -T postgres psql -U ledgerly -d "$1" -At "${@:2}"; }
+psql() { docker compose -p "$COMPOSE_PROJECT" exec -T postgres psql -U ledgerly -d ledger -At "$@"; }
 vnd() { printf "%'d VND" "$1" 2>/dev/null || printf '%s VND' "$1"; }
 say() { printf '\n== %s\n' "$1"; }
 show() { printf '   %s\n' "$@"; }
@@ -64,9 +64,9 @@ show "Idempotent-Replayed: ${replayed:-absent}, same transfer id: $([ "$again" =
 say "Wallet B's entries"
 get "/v1/wallets/$B/entries" | jq -r '.items[] | "   \(.amount) \(.currency), balance after \(.balanceAfter)"'
 
-say "The notification for wallet B, written by the consumer from the transfer event"
+say "The notification for wallet B, written by the worker from the transfer event"
 for _ in $(seq 30); do
-  message=$(psql notification -c "SELECT message FROM notifications WHERE account_id = '$B'")
+  message=$(psql -c "SELECT message FROM notifications WHERE account_id = '$B'")
   [ -z "$message" ] || break
   sleep 1
 done

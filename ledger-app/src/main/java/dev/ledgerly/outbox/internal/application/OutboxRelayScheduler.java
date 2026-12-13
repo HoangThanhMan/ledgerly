@@ -1,6 +1,8 @@
 package dev.ledgerly.outbox.internal.application;
 
 import dev.ledgerly.outbox.internal.domain.Backoff;
+import dev.ledgerly.shared.runtime.AppRole;
+import dev.ledgerly.shared.runtime.RunsIn;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
@@ -19,6 +21,7 @@ import org.springframework.stereotype.Component;
  * and leaves relaying to other instances. Several relaying instances do not get in each other's way, see
  * {@link dev.ledgerly.outbox.internal.persistence.OutboxEventRepository#lockNextBatch}.
  */
+@RunsIn(AppRole.WORKER)
 @Component
 @ConditionalOnProperty(name = "ledgerly.outbox.relay.enabled", havingValue = "true", matchIfMissing = true)
 class OutboxRelayScheduler {

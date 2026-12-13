@@ -30,6 +30,14 @@ spring:
         max.block.ms: 5000
         request.timeout.ms: 5000
         delivery.timeout.ms: 10000
+    listener:
+      # A span for every record handled, continuing the trace in the record's headers.
+      observation-enabled: true
+    consumer:
+      # The worker reads the transfer events to write notifications. The name predates the worker role: a new
+      # name would make the group read the topic again from the start.
+      group-id: notification-consumer
+      auto-offset-reset: earliest
 
 server:
   port: 8080
@@ -76,6 +84,9 @@ springdoc:
     tags-sorter: alpha
 
 ledgerly:
+  # What this instance does: api (the REST API), worker (the outbox relay, the notifications, the scheduled jobs),
+  # or both. Set LEDGERLY_ROLES=api or LEDGERLY_ROLES=worker to run them apart.
+  roles: api,worker
   security:
     jwt:
       # Signs and verifies access tokens (HS256): base64 of at least 32 bytes. This value is for development
@@ -98,7 +109,7 @@ ledgerly:
     retry-after: 1s
   outbox:
     relay:
-      # false: this instance serves the API only and leaves publishing to other instances.
+      # Only a worker relays (see ledgerly.roles). false turns the relay off even there, as the tests do.
       enabled: true
       poll-interval: 200ms
       batch-size: 100

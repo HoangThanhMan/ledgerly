@@ -12,17 +12,22 @@ Ledgerly is a wallet API again: the event ticketing that grew on top of the wall
   keeps its conversations in SQLite; its tool is also available as an MCP server
 - Sample requests in `http/ledgerly.http` and a demo script, `scripts/demo.sh`
 - `GET /` redirects to Swagger UI
+- Roles for an instance, set with `LEDGERLY_ROLES`: `api` serves the REST API, `worker` relays the outbox, writes the
+  notifications and runs the scheduled jobs; both by default. An unknown role stops the instance at startup
+- Compose runs two api instances behind nginx and one worker
 
 ### Changed
 
 - Every user has one role, `CUSTOMER`
 - A deposit can only go into one of the caller's own wallets
+- Notifications are a module of `ledger-app`, run by the worker, and their tables are in the `ledger` database
 
 ### Removed
 
 - Event ticketing: events, ticket classes, orders and their tables, and the organizer role
 - The web pages and the live ticket counts over WebSocket (STOMP)
 - Redis, which served only the event cache and the order rate limit
+- The separate `notification-consumer` service and its `notification` database
 
 ## [1.0.0] - 2026-10-19
 

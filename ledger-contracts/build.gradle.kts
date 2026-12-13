@@ -4,4 +4,4 @@ plugins {
     `java-test-fixtures`
 }
 
-description = "Event contracts shared by ledger-app and notification-consumer"
+description = "Event contracts: the events ledger-app publishes and reads"
