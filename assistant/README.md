@@ -1,7 +1,8 @@
 # Assistant
 
-A chat assistant that helps Ledgerly users find events and prepare ticket orders. See the main
-[README](../README.md#assistant) for what it does and why it cannot spend money.
+A chat assistant that answers Ledgerly users' questions about their wallets: what a wallet holds, which holds the
+most, the total. It can only read, with the user's own token: no tool moves money. See the main
+[README](../README.md#assistant).
 
 ## Run it
 
@@ -11,16 +12,14 @@ uv run --env-file .env assistant   # http://localhost:8090, next to ledger-app o
 ```
 
 `POST /assistant/chat` takes `{"conversationId": null, "message": "..."}` with the user's
-`Authorization: Bearer <token>`, and returns the reply and any proposals.
-`POST /assistant/proposals/{id}/confirm` buys a proposal and passes Ledgerly's answer through unchanged; its final
-answer (bought or refused) is kept, so confirming again returns it without asking Ledgerly twice.
+`Authorization: Bearer <token>`, and returns the reply.
 `GET /assistant/conversations` lists the caller's conversations, and `GET /assistant/conversations/{id}` returns one
-with the current state of each proposal (`open`, `confirmed`, `refused` or `expired`). `PATCH /assistant/conversations/{id}`
+with its messages. `PATCH /assistant/conversations/{id}`
 renames one (`{"title": "..."}`, at most 60 characters) and `DELETE` deletes it. A new conversation is named
 by the model from its first question and answer (one short extra request); a name the user gave is never replaced. Chat takes `"language": "vi"`
 or `"en"`. Every request is checked with ledger-app first, using the caller's own token.
 
-Conversations and proposals are kept for 30 days in a SQLite file (`ASSISTANT_DB_PATH`); only the last ten turns of a
+Conversations are kept for 30 days in a SQLite file (`ASSISTANT_DB_PATH`); only the last ten turns of a
 conversation are sent to the model.
 
 ## Choosing a model
@@ -45,7 +44,7 @@ uv run ruff check . && uv run ruff format --check .
 
 ## Use the tools from an MCP host
 
-The same tools are available as an MCP server over stdio, for any MCP host (a desktop chat app, an IDE). The host
+The same tool is available as an MCP server over stdio, for any MCP host (a desktop chat app, an IDE). The host
 brings its own model; the server needs only a Ledgerly access token.
 
 ```json
@@ -63,5 +62,4 @@ brings its own model; the server needs only a Ledgerly access token.
 }
 ```
 
-`confirm_purchase` is the only tool that spends money. It is marked destructive, so the host asks before running it:
-always review that request yourself, never allow it permanently.
+Its one tool, `list_wallets`, is marked read-only.

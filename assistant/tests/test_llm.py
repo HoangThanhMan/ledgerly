@@ -73,14 +73,14 @@ def test_request_shape(llm, completions):
 
 def test_parses_tool_calls_and_usage(llm, completions):
     tool_calls = [
-        {"id": "a", "type": "function", "function": {"name": "get_event", "arguments": '{"event_id": "1"}'}},
+        {"id": "a", "type": "function", "function": {"name": "get_wallet", "arguments": '{"wallet_id": "1"}'}},
         {"id": "b", "type": "function", "function": {"name": "list_wallets", "arguments": "{}"}},
     ]
     completions.respond(200, json=completion({"content": None, "tool_calls": tool_calls}, finish="tool_calls"))
 
     turn = llm.complete([], [])
 
-    assert turn.tool_calls == [ToolCall("a", "get_event", '{"event_id": "1"}'), ToolCall("b", "list_wallets", "{}")]
+    assert turn.tool_calls == [ToolCall("a", "get_wallet", '{"wallet_id": "1"}'), ToolCall("b", "list_wallets", "{}")]
     assert (turn.finish, turn.input_tokens, turn.output_tokens) == ("tool_calls", 12, 7)
     assert turn.message == {"role": "assistant", "content": None, "tool_calls": tool_calls}
 

@@ -1,11 +1,9 @@
-import json
-
 import httpx
 import pytest
 
 from assistant.ledger_client import LedgerClient, LedgerError, LedgerUnavailable
 from tests.conftest import LEDGER_URL
-from tests.factories import event_json, problem_json
+from tests.factories import problem_json
 
 
 @pytest.fixture
@@ -13,54 +11,29 @@ def client(http):
     return LedgerClient(LEDGER_URL, "tok", http)
 
 
-def test_create_order_sends_key_and_bearer(ledger, client):
-    route = ledger.post("/v1/orders").respond(201, json={"id": "o1"})
+def test_list_wallets_sends_the_bearer_token(ledger, client):
+    route = ledger.get("/v1/wallets").respond(200, json={"items": [{"id": "w1"}]})
 
-    outcome = client.create_order("tc1", "w1", 2, "key-1")
-
-    request = route.calls.last.request
-    assert request.headers["Idempotency-Key"] == "key-1"
-    assert request.headers["Authorization"] == "Bearer tok"
-    assert json.loads(request.content) == {"ticketClassId": "tc1", "walletId": "w1", "quantity": 2}
-    assert (outcome.status, outcome.body, outcome.retry_after) == (201, {"id": "o1"}, None)
-
-
-def test_create_order_returns_rejection_as_outcome(ledger, client):
-    body = problem_json(422, "insufficient-funds", "Insufficient funds")
-    ledger.post("/v1/orders").respond(422, json=body)
-
-    outcome = client.create_order("tc1", "w1", 2, "key-1")
-
-    assert (outcome.status, outcome.body) == (422, body)
-
-
-def test_create_order_keeps_retry_after(ledger, client):
-    ledger.post("/v1/orders").respond(
-        429, json=problem_json(429, "rate-limited", "Too many orders"), headers={"Retry-After": "30"}
-    )
-
-    assert client.create_order("tc1", "w1", 1, "key-1").retry_after == "30"
+    assert client.list_wallets() == [{"id": "w1"}]
+    assert route.calls.last.request.headers["Authorization"] == "Bearer tok"
 
 
 def test_read_error_raises_ledger_error(ledger, client):
-    ledger.get("/v1/events/e1").respond(404, json=problem_json(404, "event-not-found", "Event not found", "No e1"))
+    ledger.get("/v1/wallets").respond(403, json=problem_json(403, "forbidden", "Forbidden", "Not yours"))
 
     with pytest.raises(LedgerError) as error:
-        client.get_event("e1")
+        client.list_wallets()
 
-    assert (error.value.status, error.value.title, error.value.detail) == (404, "Event not found", "No e1")
+    assert (error.value.status, error.value.title, error.value.detail) == (403, "Forbidden", "Not yours")
 
 
-def test_reads_return_json(ledger, client):
-    event = event_json()
-    ledger.get(f"/v1/events/{event['id']}").respond(200, json=event)
-    ledger.get("/v1/wallets").respond(200, json={"items": [{"id": "w1"}]})
-    events = ledger.get("/v1/events", params={"page": "2", "size": "100"}).respond(200, json={"items": []})
+def test_error_without_problem_body_uses_the_reason(ledger, client):
+    ledger.get("/v1/wallets").respond(502, text="Bad Gateway")
 
-    assert client.get_event(event["id"]) == event
-    assert client.list_wallets() == [{"id": "w1"}]
-    assert client.list_events(2, 100) == {"items": []}
-    assert events.called
+    with pytest.raises(LedgerError) as error:
+        client.list_wallets()
+
+    assert (error.value.status, error.value.title) == (502, "Bad Gateway")
 
 
 def test_connection_refused_raises_unavailable(ledger, client):
@@ -68,6 +41,9 @@ def test_connection_refused_raises_unavailable(ledger, client):
 
     with pytest.raises(LedgerUnavailable):
         client.list_wallets()
-    with pytest.raises(LedgerUnavailable):
-        ledger.post("/v1/orders").mock(side_effect=httpx.ConnectError("refused"))
-        client.create_order("tc1", "w1", 1, "k")
+
+
+def test_the_client_can_only_read():
+    public = {name for name in vars(LedgerClient) if not name.startswith("_")}
+
+    assert public == {"list_wallets"}

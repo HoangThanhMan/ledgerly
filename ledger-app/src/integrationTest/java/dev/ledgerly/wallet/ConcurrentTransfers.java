@@ -42,10 +42,10 @@ final class ConcurrentTransfers {
     ConcurrentTransfers(WalletService wallets, TransferService transfers, JdbcClient jdbc) {
         this.wallets = wallets;
         this.transfers = transfers;
-        this.owner = TestUsers.organizer(jdbc);
+        this.owner = TestUsers.customer(jdbc);
     }
 
-    /** The organizer who owns every wallet these tests open, and on whose behalf they move money. */
+    /** The customer who owns every wallet these tests open, and on whose behalf they move money. */
     Caller owner() {
         return owner;
     }

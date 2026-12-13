@@ -12,17 +12,17 @@ public final class TestUsers {
     private TestUsers() {}
 
     /** A user with a unique email and a password hash nothing matches. */
-    public static UUID create(JdbcClient jdbc, Role role) {
+    public static UUID create(JdbcClient jdbc) {
         return jdbc.sql("INSERT INTO users (email, password_hash, role) VALUES (:email, 'not-a-bcrypt-hash', :role)"
                         + " RETURNING id")
                 .param("email", "service-" + UUID.randomUUID() + "@test.ledgerly.dev")
-                .param("role", role.name())
+                .param("role", Role.CUSTOMER.name())
                 .query(UUID.class)
                 .single();
     }
 
-    /** An organizer, who may deposit into any wallet, as a caller of the wallet services. */
-    public static Caller organizer(JdbcClient jdbc) {
-        return new Caller(create(jdbc, Role.ORGANIZER), Role.ORGANIZER);
+    /** A new customer as a caller of the wallet services. */
+    public static Caller customer(JdbcClient jdbc) {
+        return new Caller(create(jdbc), Role.CUSTOMER);
     }
 }

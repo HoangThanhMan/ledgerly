@@ -39,16 +39,9 @@ class OpenApiDocumentIT extends AbstractIntegrationTest {
             "GET /v1/transfers/{id}",
             "POST /v1/admin/deposits",
             "POST /v1/auth/register",
-            "POST /v1/auth/login",
-            "POST /v1/events",
-            "PATCH /v1/events/{id}",
-            "GET /v1/events",
-            "GET /v1/events/{id}",
-            "POST /v1/orders",
-            "GET /v1/orders",
-            "GET /v1/orders/{id}");
+            "POST /v1/auth/login");
 
-    private static final List<String> MONEY_MOVING_PATHS = List.of("/v1/transfers", "/v1/admin/deposits", "/v1/orders");
+    private static final List<String> MONEY_MOVING_PATHS = List.of("/v1/transfers", "/v1/admin/deposits");
 
     private final RestTestClient client;
 
@@ -103,14 +96,7 @@ class OpenApiDocumentIT extends AbstractIntegrationTest {
                         "getTransfer",
                         "createDeposit",
                         "register",
-                        "login",
-                        "createEvent",
-                        "updateEvent",
-                        "listEvents",
-                        "getEvent",
-                        "createOrder",
-                        "listOrders",
-                        "getOrder");
+                        "login");
     }
 
     @Test

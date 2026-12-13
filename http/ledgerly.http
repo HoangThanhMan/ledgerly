@@ -1,0 +1,85 @@
+# Sample requests for the Ledgerly API, for the REST Client extension of VS Code.
+# Start the system first: docker compose --profile full up -d --wait
+# Run the requests from top to bottom: each one uses the answers of the ones before it.
+# To run the whole story from a terminal instead, use scripts/demo.sh.
+
+@base = http://localhost:8080
+@email = demo@example.com
+@password = demo-password-1
+
+### Sign up (once per email: a second time answers 409)
+POST {{base}}/v1/auth/register
+Content-Type: application/json
+
+{"email": "{{email}}", "password": "{{password}}"}
+
+### Sign in
+# @name login
+POST {{base}}/v1/auth/login
+Content-Type: application/json
+
+{"email": "{{email}}", "password": "{{password}}"}
+
+###
+@token = {{login.response.body.$.accessToken}}
+
+### Open a wallet
+# @name first
+POST {{base}}/v1/wallets
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{"currency": "VND"}
+
+### Open a second wallet
+# @name second
+POST {{base}}/v1/wallets
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{"currency": "VND"}
+
+###
+@a = {{first.response.body.$.id}}
+@b = {{second.response.body.$.id}}
+
+### Deposit 500,000 VND into the first wallet
+POST {{base}}/v1/admin/deposits
+Authorization: Bearer {{token}}
+Content-Type: application/json
+Idempotency-Key: {{$guid}}
+
+{"walletId": "{{a}}", "amount": "500000", "currency": "VND"}
+
+### Transfer 150,000 VND from the first wallet to the second
+# The key is fixed, so sending this again is a retry: the answer is replayed with Idempotent-Replayed: true and no
+# money moves. Change the key for a new transfer, and when you run this file again with new wallets.
+POST {{base}}/v1/transfers
+Authorization: Bearer {{token}}
+Content-Type: application/json
+Idempotency-Key: 6f1c2e8a-3b4d-4c5e-9f60-718293a4b5c6
+
+{"sourceWalletId": "{{a}}", "targetWalletId": "{{b}}", "amount": "150000", "currency": "VND"}
+
+### A transfer the wallet cannot afford: 422 insufficient-funds
+POST {{base}}/v1/transfers
+Authorization: Bearer {{token}}
+Content-Type: application/json
+Idempotency-Key: {{$guid}}
+
+{"sourceWalletId": "{{b}}", "targetWalletId": "{{a}}", "amount": "999999999", "currency": "VND"}
+
+### Your wallets and their balances
+GET {{base}}/v1/wallets
+Authorization: Bearer {{token}}
+
+### One wallet
+GET {{base}}/v1/wallets/{{a}}
+Authorization: Bearer {{token}}
+
+### Its entries, newest first (pass nextCursor as ?after= for the next page)
+GET {{base}}/v1/wallets/{{a}}/entries?limit=20
+Authorization: Bearer {{token}}
+
+### Without a token: 401 unauthenticated
+GET {{base}}/v1/wallets

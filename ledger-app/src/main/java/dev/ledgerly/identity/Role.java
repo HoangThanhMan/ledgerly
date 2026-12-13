@@ -1,7 +1,6 @@
 package dev.ledgerly.identity;
 
-/** What a user may do. Organizers run events and may deposit into any wallet. */
+/** What a user may do. Every user is a customer, who uses their own wallets only. */
 public enum Role {
-    USER,
-    ORGANIZER
+    CUSTOMER
 }

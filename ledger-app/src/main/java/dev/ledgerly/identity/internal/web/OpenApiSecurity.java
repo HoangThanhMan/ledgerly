@@ -2,7 +2,6 @@ package dev.ledgerly.identity.internal.web;
 
 import dev.ledgerly.identity.Caller;
 import io.swagger.v3.oas.models.OpenAPI;
-import io.swagger.v3.oas.models.PathItem;
 import io.swagger.v3.oas.models.security.SecurityRequirement;
 import io.swagger.v3.oas.models.security.SecurityScheme;
 import org.springdoc.core.customizers.GlobalOpenApiCustomizer;
@@ -11,14 +10,13 @@ import org.springframework.stereotype.Component;
 
 /**
  * Tells the OpenAPI document which operations need an access token, so that generated clients send it and Swagger
- * UI offers to. Everything but signing up and in, and browsing events, does.
+ * UI offers to. Everything but signing up and in does.
  */
 @Component
 class OpenApiSecurity implements GlobalOpenApiCustomizer {
 
     private static final String BEARER = "bearerAuth";
     private static final String OPEN_PATHS = "/v1/auth/";
-    private static final String OPEN_TO_READ = "/v1/events";
 
     static {
         // The caller comes from the access token, not from the request: it is no parameter of the operation.
@@ -35,16 +33,12 @@ class OpenApiSecurity implements GlobalOpenApiCustomizer {
                                 .scheme("bearer")
                                 .bearerFormat("JWT")
                                 .description("Access token from /v1/auth/login."));
-        openApi.getPaths()
-                .forEach((path, item) -> item.readOperationsMap().forEach((method, operation) -> {
-                    if (!isOpen(method, path)) {
-                        operation.addSecurityItem(new SecurityRequirement().addList(BEARER));
-                    }
-                }));
-    }
-
-    /** The same open requests as {@link SecurityConfig}. */
-    private static boolean isOpen(PathItem.HttpMethod method, String path) {
-        return path.startsWith(OPEN_PATHS) || (method == PathItem.HttpMethod.GET && path.startsWith(OPEN_TO_READ));
+        openApi.getPaths().forEach((path, item) -> {
+            // The same open requests as SecurityConfig.
+            if (!path.startsWith(OPEN_PATHS)) {
+                item.readOperations()
+                        .forEach(operation -> operation.addSecurityItem(new SecurityRequirement().addList(BEARER)));
+            }
+        });
     }
 }

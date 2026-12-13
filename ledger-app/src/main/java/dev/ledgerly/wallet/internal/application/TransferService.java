@@ -30,7 +30,7 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
  * Moves money between wallets, and into a wallet from the funding account.
  *
  * <p>Money leaves a wallet only at the request of its owner, but may be paid into anyone's wallet. A user deposits
- * into their own wallets only, an organizer into any. A wallet the caller may not use is reported as not found.
+ * into their own wallets only. A wallet the caller may not use is reported as not found.
  *
  * <p>Both parties are checked to be user wallets before posting: the ledger itself would let a system account that
  * may go negative pay out without limit. Whether the source can afford the amount is left to the ledger, which
@@ -137,8 +137,7 @@ public class TransferService {
     }
 
     public DepositResult deposit(Caller caller, UUID walletId, Money amount) {
-        Optional<AccountView> wallet =
-                caller.isOrganizer() ? wallets.find(walletId) : wallets.findOwned(walletId, caller.userId());
+        Optional<AccountView> wallet = wallets.findOwned(walletId, caller.userId());
         if (wallet.isEmpty()) {
             return new DepositResult.WalletNotFound(walletId);
         }

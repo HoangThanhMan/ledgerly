@@ -10,25 +10,33 @@ class Unavailable:
         raise LlmUnavailable("quota")
 
 
-def test_asks_for_a_short_title_in_the_language_without_tools():
-    llm = FakeLlm([say("Sự kiện phần mềm")])
+def test_the_prompt_names_a_wallet_assistant():
+    llm = FakeLlm([say("x")])
 
-    title = TitleWriter(llm)("Hãy gợi ý sự kiện về phần mềm", "Có Hội thảo Kỹ sư Phần mềm 2027.", "vi")
+    TitleWriter(llm)("q", "a", "en")
+
+    assert "wallet assistant" in llm.requests[0]["messages"][0]["content"]
+
+
+def test_asks_for_a_short_title_in_the_language_without_tools():
+    llm = FakeLlm([say("Số dư các ví")])
+
+    title = TitleWriter(llm)("Các ví của mình còn bao nhiêu tiền?", "Bạn có 2 ví, tổng 1.500.000 ₫.", "vi")
 
     request = llm.requests[0]
-    assert title == "Sự kiện phần mềm"
+    assert title == "Số dư các ví"
     assert request["tools"] == []
     assert "Vietnamese" in request["messages"][0]["content"]
-    assert "Hãy gợi ý sự kiện về phần mềm" in request["messages"][1]["content"]
+    assert "Các ví của mình còn bao nhiêu tiền?" in request["messages"][1]["content"]
 
 
 @pytest.mark.parametrize(
     ("raw", "title"),
     [
-        ('"Software events"', "Software events"),
-        ("**Vé Ledgerly Live.**", "Vé Ledgerly Live"),
+        ('"Wallet balances"', "Wallet balances"),
+        ("**Ví nhiều tiền nhất.**", "Ví nhiều tiền nhất"),
         ("Title: Ví và số dư", "Ví và số dư"),
-        ("  Mua   vé jazz \n", "Mua vé jazz"),
+        ("  Tổng   số dư \n", "Tổng số dư"),
     ],
 )
 def test_cleans_the_title(raw, title):

@@ -9,7 +9,6 @@ import static org.awaitility.Awaitility.await;
 import dev.ledgerly.AbstractIntegrationTest;
 import dev.ledgerly.idempotency.internal.application.FaultInjector;
 import dev.ledgerly.identity.AuthDriver;
-import dev.ledgerly.identity.Role;
 import dev.ledgerly.ledger.InvariantChecker;
 import dev.ledgerly.wallet.RetryingClient.Answer;
 import java.time.Duration;
@@ -119,7 +118,7 @@ class IdempotencyCrashRecoveryIT extends AbstractIntegrationTest {
             @Autowired RestTestClient restClient, @Autowired ScriptedFaults faults, @Autowired JdbcClient jdbc) {
         this.faults = faults;
         this.jdbc = jdbc;
-        String token = AuthDriver.register(restClient, Role.ORGANIZER);
+        String token = AuthDriver.register(restClient);
         this.user = AuthDriver.userIdOf(token);
         this.api = new WalletApiDriver(AuthDriver.withToken(restClient, token));
         this.client = new RetryingClient(api, jdbc);

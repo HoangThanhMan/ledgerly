@@ -17,14 +17,14 @@ def test_conversations_round_trip_and_title(tmp_path):
     store = ConversationStore(Database(path))
     conversation = store.get_or_create(None, "u1")
     conversation.messages.append({"role": "user", "content": "x"})
-    conversation.transcript.append({"role": "user", "text": "Mua 2 vé " + "rất " * 30, "proposalIds": []})
+    conversation.transcript.append({"role": "user", "text": "Ví của mình " + "rất " * 30})
     store.save(conversation)
 
     again = ConversationStore(Database(path)).find(conversation.id, "u1")
 
     assert again.messages == [{"role": "user", "content": "x"}]
     assert len(again.title) <= 60
-    assert again.title.startswith("Mua 2 vé rất")
+    assert again.title.startswith("Ví của mình rất")
     assert again.title.endswith("…")
 
 

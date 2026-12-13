@@ -4,7 +4,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.tuple;
 
 import dev.ledgerly.AbstractIntegrationTest;
-import dev.ledgerly.identity.Role;
 import dev.ledgerly.identity.TestUsers;
 import dev.ledgerly.ledger.PostingResult.AccountNotFound;
 import dev.ledgerly.ledger.PostingResult.InsufficientFunds;
@@ -28,7 +27,7 @@ class LedgerServiceIT extends AbstractIntegrationTest {
 
     LedgerServiceIT(@Autowired LedgerApi ledger, @Autowired JdbcClient jdbc) {
         this.ledger = ledger;
-        this.owner = TestUsers.create(jdbc, Role.USER);
+        this.owner = TestUsers.create(jdbc);
     }
 
     @Test

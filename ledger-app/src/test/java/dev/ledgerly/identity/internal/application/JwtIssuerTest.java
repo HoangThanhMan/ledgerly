@@ -28,15 +28,15 @@ class JwtIssuerTest {
     void tokenCarriesTheUserAndTheRole() {
         UUID userId = UUID.randomUUID();
 
-        Jwt jwt = decode(issuer.issue(userId, Role.ORGANIZER));
+        Jwt jwt = decode(issuer.issue(userId, Role.CUSTOMER));
 
         assertThat(jwt.getSubject()).isEqualTo(userId.toString());
-        assertThat(jwt.getClaimAsString("role")).isEqualTo("ORGANIZER");
+        assertThat(jwt.getClaimAsString("role")).isEqualTo("CUSTOMER");
     }
 
     @Test
     void tokenExpiresAfterTheTtl() {
-        Jwt jwt = decode(issuer.issue(UUID.randomUUID(), Role.USER));
+        Jwt jwt = decode(issuer.issue(UUID.randomUUID(), Role.CUSTOMER));
 
         assertThat(Duration.between(jwt.getIssuedAt(), jwt.getExpiresAt())).isEqualTo(Duration.ofHours(1));
     }

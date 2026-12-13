@@ -1,6 +1,5 @@
 package dev.ledgerly.identity.internal.web;
 
-import dev.ledgerly.identity.Role;
 import dev.ledgerly.identity.internal.application.LoginResult;
 import dev.ledgerly.identity.internal.application.RegisterResult;
 import dev.ledgerly.identity.internal.application.UserService;
@@ -36,7 +35,7 @@ class AuthController {
     }
 
     @Operation(operationId = "register", summary = "Sign up", description = """
-            Creates a user. Emails are unique regardless of case. The role defaults to USER. Signing up does not \
+            Creates a user. Emails are unique regardless of case. Every user is a CUSTOMER. Signing up does not \
             sign in: call `login` next.""")
     @ApiResponse(responseCode = "201", description = "The user was created.")
     @ProblemResponses(ProblemType.EMAIL_TAKEN)
@@ -47,9 +46,7 @@ class AuthController {
             throw new ProblemException(
                     ProblemType.VALIDATION_ERROR, "password must be at most " + MAX_PASSWORD_BYTES + " bytes in UTF-8");
         }
-        Role requested = request.role();
-        Role role = requested != null ? requested : Role.USER;
-        return switch (users.register(request.email(), request.password(), role)) {
+        return switch (users.register(request.email(), request.password())) {
             case RegisterResult.Registered registered -> UserResponse.from(registered.user());
             case RegisterResult.EmailTaken taken ->
                 throw new ProblemException(ProblemType.EMAIL_TAKEN, "A user with email " + taken.email() + " exists");

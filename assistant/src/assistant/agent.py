@@ -10,7 +10,6 @@ from typing import Literal
 from assistant.ledger_client import LedgerError
 from assistant.llm import LlmClient
 from assistant.prompts import SYSTEM_PROMPT
-from assistant.proposals import Proposal
 from assistant.tools import TOOLS, ToolBox, ToolError
 
 Language = Literal["vi", "en"]
@@ -65,7 +64,6 @@ def context(messages: list[dict], turns: int = 10) -> list[dict]:
 @dataclass(frozen=True)
 class AgentReply:
     text: str
-    proposals: list[Proposal]
     input_tokens: int
     output_tokens: int
     steps: int
@@ -127,7 +125,7 @@ class Agent:
             output_tokens,
             time.monotonic() - started,
         )
-        return AgentReply(text, list(toolbox.created), input_tokens, output_tokens, steps)
+        return AgentReply(text, input_tokens, output_tokens, steps)
 
 
 def _run(toolbox: ToolBox, name: str, arguments: str) -> str:

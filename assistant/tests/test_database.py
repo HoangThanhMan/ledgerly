@@ -6,7 +6,22 @@ def test_creates_its_tables(tmp_path):
 
     tables = {row["name"] for row in db.execute("SELECT name FROM sqlite_master WHERE type = 'table'")}
 
-    assert {"proposals", "conversations"} <= tables
+    assert tables == {"conversations"}
+
+
+def test_opens_a_file_that_still_holds_proposals(tmp_path):
+    import sqlite3
+
+    path = str(tmp_path / "old.db")
+    old = sqlite3.connect(path)
+    old.execute("CREATE TABLE proposals (id TEXT PRIMARY KEY, data TEXT NOT NULL)")
+    old.execute("INSERT INTO proposals VALUES ('p1', '{}')")
+    old.commit()
+    old.close()
+
+    db = Database(path)
+
+    assert [row["id"] for row in db.execute("SELECT id FROM proposals")] == ["p1"]
 
 
 def test_execute_returns_rows():

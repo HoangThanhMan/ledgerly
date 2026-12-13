@@ -63,10 +63,10 @@ export const options = {
 http.setResponseCallback(http.expectedStatuses(201));
 
 export function setup() {
-  // One organizer owns every wallet of the run and sends every request. Organizers may deposit into any wallet.
+  // One user owns every wallet of the run and sends every request, so they may deposit into each of them.
   const email = `k6-${RUN_ID}@perf.ledgerly.dev`;
   const password = 'k6-baseline-password';
-  const signUp = http.post(`${BASE_URL}/v1/auth/register`, JSON.stringify({ email, password, role: 'ORGANIZER' }), {
+  const signUp = http.post(`${BASE_URL}/v1/auth/register`, JSON.stringify({ email, password }), {
     headers: JSON_HEADERS,
     tags: { name: 'setup' },
   });
@@ -75,7 +75,7 @@ export function setup() {
     tags: { name: 'setup' },
   });
   if (signUp.status !== 201 || signIn.status !== 200) {
-    exec.test.abort('signing up the organizer failed');
+    exec.test.abort('signing up the user failed');
   }
   const headers = Object.assign({ Authorization: `Bearer ${signIn.json('accessToken')}` }, JSON_HEADERS);
   const wallets = [];

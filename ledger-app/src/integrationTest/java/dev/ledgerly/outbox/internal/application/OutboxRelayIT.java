@@ -101,7 +101,7 @@ class OutboxRelayIT extends AbstractIntegrationTest {
         this.transfers = transfers;
         this.consumers = consumers;
         this.jdbc = jdbc;
-        this.owner = TestUsers.organizer(jdbc);
+        this.owner = TestUsers.customer(jdbc);
         this.transaction = transaction;
         this.json = json;
         this.meters = meters;

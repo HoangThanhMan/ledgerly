@@ -7,7 +7,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import dev.ledgerly.AbstractIntegrationTest;
 import dev.ledgerly.identity.AuthDriver;
-import dev.ledgerly.identity.Role;
 import java.util.Map;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
@@ -26,8 +25,8 @@ class WalletOwnershipIT extends AbstractIntegrationTest {
 
     WalletOwnershipIT(@Autowired RestTestClient client) {
         this.anonymous = client;
-        this.alice = AuthDriver.signedIn(client, Role.USER);
-        this.bob = AuthDriver.signedIn(client, Role.USER);
+        this.alice = AuthDriver.signedIn(client);
+        this.bob = AuthDriver.signedIn(client);
         this.aliceApi = new WalletApiDriver(alice);
         this.bobApi = new WalletApiDriver(bob);
     }
@@ -89,7 +88,7 @@ class WalletOwnershipIT extends AbstractIntegrationTest {
                         .expectStatus()
                         .isCreated())
                 .get("id");
-        RestTestClient carol = AuthDriver.signedIn(anonymous, Role.USER);
+        RestTestClient carol = AuthDriver.signedIn(anonymous);
 
         alice.get()
                 .uri("/v1/transfers/{id}", transferId)
@@ -108,16 +107,23 @@ class WalletOwnershipIT extends AbstractIntegrationTest {
     }
 
     @Test
-    void userDepositsOnlyIntoOwnWallet() {
+    void userDepositsIntoOwnWallet() {
         UUID aliceWallet = aliceApi.openWallet();
-        UUID bobWallet = bobApi.openWallet();
-        WalletApiDriver organizer = new WalletApiDriver(AuthDriver.signedIn(anonymous, Role.ORGANIZER));
 
         aliceApi.deposit(aliceWallet, "500", "VND").expectStatus().isCreated();
-        expectProblem(aliceApi.deposit(bobWallet, "500", "VND"), HttpStatus.NOT_FOUND, "wallet-not-found");
-        organizer.deposit(bobWallet, "500", "VND").expectStatus().isCreated();
 
-        assertThat(bobApi.balanceOf(bobWallet)).isEqualTo("500");
+        assertThat(aliceApi.balanceOf(aliceWallet)).isEqualTo("500");
+    }
+
+    /** No one may deposit into a wallet of someone else, whoever signed up how. */
+    @Test
+    void aCustomerCannotDepositIntoSomeoneElsesWallet() {
+        UUID bobWallet = bobApi.openWalletWith(300);
+        WalletApiDriver carol = new WalletApiDriver(AuthDriver.signedIn(anonymous));
+
+        expectProblem(carol.deposit(bobWallet, "500", "VND"), HttpStatus.NOT_FOUND, "wallet-not-found");
+
+        assertThat(bobApi.balanceOf(bobWallet)).isEqualTo("300");
     }
 
     private static Map<String, Object> problemOf(RestTestClient.ResponseSpec response) {

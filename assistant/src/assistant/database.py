@@ -1,18 +1,11 @@
-"""The assistant's own small database: conversations and proposals, in one SQLite file."""
+"""The assistant's own small database: conversations, in one SQLite file.
+
+Files from older versions may also hold a proposals table. It is no longer used and is left as it is."""
 
 import sqlite3
 from threading import Lock
 
 _SCHEMA = """
-CREATE TABLE IF NOT EXISTS proposals (
-    id          TEXT PRIMARY KEY,
-    user_sub    TEXT NOT NULL,
-    data        TEXT NOT NULL,              -- the Proposal, as JSON
-    created_at  TEXT NOT NULL,              -- ISO 8601, UTC
-    status      TEXT NOT NULL DEFAULT 'open' CHECK (status IN ('open', 'confirmed', 'refused')),
-    http_status INTEGER,                    -- Ledgerly's answer to the confirmation, once there is one
-    body        TEXT
-);
 CREATE TABLE IF NOT EXISTS conversations (
     id          TEXT PRIMARY KEY,
     user_sub    TEXT NOT NULL,

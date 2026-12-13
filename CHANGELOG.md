@@ -2,6 +2,28 @@
 
 All notable changes to this project are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+Ledgerly is a wallet API again: the event ticketing that grew on top of the wallet after 1.0.0 is gone.
+
+### Added
+
+- A chat assistant that answers questions about the user's wallets. It only reads, with the user's own token, and
+  keeps its conversations in SQLite; its tool is also available as an MCP server
+- Sample requests in `http/ledgerly.http` and a demo script, `scripts/demo.sh`
+- `GET /` redirects to Swagger UI
+
+### Changed
+
+- Every user has one role, `CUSTOMER`
+- A deposit can only go into one of the caller's own wallets
+
+### Removed
+
+- Event ticketing: events, ticket classes, orders and their tables, and the organizer role
+- The web pages and the live ticket counts over WebSocket (STOMP)
+- Redis, which served only the event cache and the order rate limit
+
 ## [1.0.0] - 2026-10-19
 
 The first release: wallets, deposits and transfers on a double-entry ledger, safe under concurrency and retries, with events delivered through an outbox to an idempotent consumer.
@@ -62,4 +84,5 @@ The first release: wallets, deposits and transfers on a double-entry ledger, saf
 - An end-to-end smoke test of the containerised system, run in CI
 - CI with a coverage summary and weekly dependency updates
 
+[Unreleased]: https://github.com/HoangThanhMan/ledgerly/compare/v1.0.0...HEAD
 [1.0.0]: https://github.com/HoangThanhMan/ledgerly/releases/tag/v1.0.0
