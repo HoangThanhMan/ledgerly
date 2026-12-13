@@ -25,7 +25,8 @@ scripts/demo.sh
 
 The demo signs up a user, opens two wallets, deposits 500,000 VND, transfers 150,000 VND, sends the same transfer
 again with the same `Idempotency-Key` (it is replayed, no money moves), and prints the notification that the worker
-wrote from the transfer event.
+wrote from the transfer event. Then it creates a merchant, adds a member, calls the API with the merchant's API key,
+revokes the key, and lets an operator move the merchant to the PRO plan.
 
 The API is documented at http://localhost:8080/swagger-ui.html, and [`http/ledgerly.http`](http/ledgerly.http) holds
 the same requests for VS Code's REST Client. To stop everything: `docker compose --profile full down`.
@@ -36,6 +37,8 @@ the same requests for VS Code's REST Client. To stop everything: `docker compose
 - **Wallets:** open wallets in VND, deposit demo money, see the balance and the history of entries.
 - **Transfers:** send money to another wallet, safely retried with an `Idempotency-Key`.
 - **Notifications:** every transfer creates a notification for the receiving wallet, through Kafka.
+- **Merchants:** a user creates a merchant, adds members as OWNER or STAFF, and acts for it with a token switched to
+  it. Its servers call the API with API keys that its owners create and revoke.
 - **Assistant:** a chat assistant answers questions about your wallets. It can only read.
 
 ## Architecture
@@ -90,6 +93,9 @@ sequenceDiagram
   (transactional outbox).
 - **No duplicate notifications.** The worker remembers which events it has already handled.
 - **Private wallets.** Users can only see and spend from their own wallets.
+- **Merchants stay apart.** The application connects to PostgreSQL as a role that row-level security applies to, and
+  every query on API keys runs for one merchant, so a missing filter returns nothing rather than another merchant's
+  keys. Only a hash of each key's secret is stored.
 
 Each of these is backed by integration tests against real PostgreSQL and Kafka (Testcontainers): 200 threads sending
 money between the same few wallets, retries racing each other, and crashes at the worst moment. After those tests,
@@ -105,8 +111,15 @@ and after every load test, a set of SQL queries checks that the ledger still hol
 | `POST` | `/v1/admin/deposits` | Deposit demo money into one of my wallets |
 | `POST` | `/v1/transfers` | Send money to another wallet |
 | `GET` | `/v1/transfers/{id}` | One of my transfers |
+| `POST`, `GET` | `/v1/merchants` | Create a merchant, list my merchants |
+| `POST` | `/v1/auth/switch-merchant` | A token that acts for one of my merchants |
+| `GET` | `/v1/merchants/current` | The merchant a token or an API key acts for |
+| `GET`, `POST`, `DELETE` | `/v1/merchants/{id}/members` | The members of a merchant |
+| `GET`, `POST`, `DELETE` | `/v1/merchants/{id}/api-keys` | The API keys of a merchant |
+| `PUT` | `/v1/merchants/{id}/plan` | Change a merchant's plan (operators only) |
 
-Requests other than sign-up and sign-in need an `Authorization: Bearer <token>` header. Requests that move money also
+Requests other than sign-up and sign-in need an `Authorization: Bearer <token>` header; a merchant's servers send
+`Authorization: ApiKey <key>` instead. Requests that move money also
 need an `Idempotency-Key` header. Errors are RFC 9457 problem details. The full reference is in Swagger UI and in
 [`openapi.yaml`](ledger-app/openapi.yaml).
 

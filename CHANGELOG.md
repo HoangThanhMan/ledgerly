@@ -15,10 +15,16 @@ Ledgerly is a wallet API again: the event ticketing that grew on top of the wall
 - Roles for an instance, set with `LEDGERLY_ROLES`: `api` serves the REST API, `worker` relays the outbox, writes the
   notifications and runs the scheduled jobs; both by default. An unknown role stops the instance at startup
 - Compose runs two api instances behind nginx and one worker
+- Merchants: a user creates one and becomes its `OWNER`, adds registered users as `OWNER` or `STAFF`, and acts for
+  it with a token from `POST /v1/auth/switch-merchant`. Each merchant has a payout account in the ledger and a plan,
+  `FREE` or `PRO`, that only an operator changes
+- API keys of a merchant, created and revoked by its owners, sent as `Authorization: ApiKey <key>`. Only a hash of
+  the secret is stored, and the key is shown once
+- Row-level security on API keys: the application connects as the role `ledgerly_app`, and Flyway as the owner
 
 ### Changed
 
-- Every user has one role, `CUSTOMER`
+- Every user has one role, `CUSTOMER` or `OPS` (an operator)
 - A deposit can only go into one of the caller's own wallets
 - Notifications are a module of `ledger-app`, run by the worker, and their tables are in the `ledger` database
 

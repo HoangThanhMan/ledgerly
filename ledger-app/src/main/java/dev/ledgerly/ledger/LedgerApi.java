@@ -12,6 +12,9 @@ public interface LedgerApi {
     /** Opens an empty user wallet that belongs to the given user. */
     AccountView openAccount(Currency currency, UUID ownerId);
 
+    /** Opens the empty account a new merchant is paid out from. */
+    AccountView openMerchantPayoutAccount(Currency currency);
+
     /** The user wallets of a user, oldest first. */
     List<AccountView> accountsOwnedBy(UUID ownerId);
 

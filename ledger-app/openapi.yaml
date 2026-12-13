@@ -20,9 +20,14 @@ tags:
   name: Wallets
 - description: "Sign up, and sign in for an access token."
   name: Authentication
+- description: Keys a merchant's servers call the API with. Only an OWNER manages
+    them.
+  name: API keys
 - description: "Put money into wallets from the system funding account. For development,\
     \ tests and demos."
   name: Deposits
+- description: "Create merchants, act for them, and manage their members."
+  name: Merchants
 - description: Move money between two wallets.
   name: Transfers
 paths:
@@ -93,8 +98,9 @@ paths:
               examples:
                 unauthenticated:
                   description: "The request has no access token, or its token is expired\
-                    \ or invalid. Sign in at /v1/auth/login and send the token as\
-                    \ Authorization: Bearer <token>."
+                    \ or invalid, or its API key is unknown, revoked or wrong. Sign\
+                    \ in at /v1/auth/login and send the token as Authorization: Bearer\
+                    \ <token>, or send a merchant's key as Authorization: ApiKey <key>."
                   summary: Authentication required
                   value:
                     status: 401
@@ -353,6 +359,1254 @@ paths:
       summary: Sign up
       tags:
       - Authentication
+  /v1/auth/switch-merchant:
+    post:
+      description: "Issues a new access token of the caller that acts for one of the\
+        \ merchants they are a member of, with the role they have there now. Endpoints\
+        \ of a merchant need such a token. A member who is removed keeps acting for\
+        \ the merchant until this token expires."
+      operationId: switchMerchant
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SwitchMerchant"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TokenResponse"
+          description: The access token for the merchant.
+        "400":
+          content:
+            application/problem+json:
+              examples:
+                validation-error:
+                  description: "The body, a parameter or a header is missing or malformed.\
+                    \ Nothing was done, and an Idempotency-Key sent with the request\
+                    \ was not used up."
+                  summary: Request is not valid
+                  value:
+                    status: 400
+                    title: Request is not valid
+                    type: /problems/validation-error
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Request is not valid
+        "401":
+          content:
+            application/problem+json:
+              examples:
+                unauthenticated:
+                  description: "The request has no access token, or its token is expired\
+                    \ or invalid, or its API key is unknown, revoked or wrong. Sign\
+                    \ in at /v1/auth/login and send the token as Authorization: Bearer\
+                    \ <token>, or send a merchant's key as Authorization: ApiKey <key>."
+                  summary: Authentication required
+                  value:
+                    status: 401
+                    title: Authentication required
+                    type: /problems/unauthenticated
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Authentication required
+        "404":
+          content:
+            application/problem+json:
+              examples:
+                merchant-not-found:
+                  description: "No merchant has this id, or the caller is not one\
+                    \ of its members. The two cases get the same answer."
+                  summary: Merchant not found
+                  value:
+                    status: 404
+                    title: Merchant not found
+                    type: /problems/merchant-not-found
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Merchant not found
+        "500":
+          content:
+            application/problem+json:
+              examples:
+                internal-error:
+                  description: "Something unexpected failed. The cause is in the server\
+                    \ log, not in the response. A request that moves money was rolled\
+                    \ back and may be retried with the same Idempotency-Key."
+                  summary: Internal error
+                  value:
+                    status: 500
+                    title: Internal error
+                    type: /problems/internal-error
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Internal error
+      security:
+      - bearerAuth: []
+      summary: Act for a merchant
+      tags:
+      - Authentication
+  /v1/merchants:
+    get:
+      description: "Returns the merchants the caller is a member of, with their role\
+        \ in each."
+      operationId: listMerchants
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MembershipListResponse"
+          description: The caller's merchants.
+        "400":
+          content:
+            application/problem+json:
+              examples:
+                validation-error:
+                  description: "The body, a parameter or a header is missing or malformed.\
+                    \ Nothing was done, and an Idempotency-Key sent with the request\
+                    \ was not used up."
+                  summary: Request is not valid
+                  value:
+                    status: 400
+                    title: Request is not valid
+                    type: /problems/validation-error
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Request is not valid
+        "401":
+          content:
+            application/problem+json:
+              examples:
+                unauthenticated:
+                  description: "The request has no access token, or its token is expired\
+                    \ or invalid, or its API key is unknown, revoked or wrong. Sign\
+                    \ in at /v1/auth/login and send the token as Authorization: Bearer\
+                    \ <token>, or send a merchant's key as Authorization: ApiKey <key>."
+                  summary: Authentication required
+                  value:
+                    status: 401
+                    title: Authentication required
+                    type: /problems/unauthenticated
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Authentication required
+        "403":
+          content:
+            application/problem+json:
+              examples:
+                forbidden:
+                  description: "The caller is signed in but may not do this: an API\
+                    \ key outside the endpoints meant for keys, a staff member where\
+                    \ only an owner may act, or anyone but an operator changing a\
+                    \ plan."
+                  summary: Not allowed
+                  value:
+                    status: 403
+                    title: Not allowed
+                    type: /problems/forbidden
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Not allowed
+        "500":
+          content:
+            application/problem+json:
+              examples:
+                internal-error:
+                  description: "Something unexpected failed. The cause is in the server\
+                    \ log, not in the response. A request that moves money was rolled\
+                    \ back and may be retried with the same Idempotency-Key."
+                  summary: Internal error
+                  value:
+                    status: 500
+                    title: Internal error
+                    type: /problems/internal-error
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Internal error
+      security:
+      - bearerAuth: []
+      summary: List my merchants
+      tags:
+      - Merchants
+    post:
+      description: "Creates a merchant on the FREE plan with the caller as its OWNER,\
+        \ and opens its payout account in VND. To act for it, call `switchMerchant`\
+        \ next."
+      operationId: createMerchant
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateMerchant"
+        required: true
+      responses:
+        "201":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MembershipResponse"
+          description: The merchant was created.
+        "400":
+          content:
+            application/problem+json:
+              examples:
+                validation-error:
+                  description: "The body, a parameter or a header is missing or malformed.\
+                    \ Nothing was done, and an Idempotency-Key sent with the request\
+                    \ was not used up."
+                  summary: Request is not valid
+                  value:
+                    status: 400
+                    title: Request is not valid
+                    type: /problems/validation-error
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Request is not valid
+        "401":
+          content:
+            application/problem+json:
+              examples:
+                unauthenticated:
+                  description: "The request has no access token, or its token is expired\
+                    \ or invalid, or its API key is unknown, revoked or wrong. Sign\
+                    \ in at /v1/auth/login and send the token as Authorization: Bearer\
+                    \ <token>, or send a merchant's key as Authorization: ApiKey <key>."
+                  summary: Authentication required
+                  value:
+                    status: 401
+                    title: Authentication required
+                    type: /problems/unauthenticated
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Authentication required
+        "403":
+          content:
+            application/problem+json:
+              examples:
+                forbidden:
+                  description: "The caller is signed in but may not do this: an API\
+                    \ key outside the endpoints meant for keys, a staff member where\
+                    \ only an owner may act, or anyone but an operator changing a\
+                    \ plan."
+                  summary: Not allowed
+                  value:
+                    status: 403
+                    title: Not allowed
+                    type: /problems/forbidden
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Not allowed
+        "500":
+          content:
+            application/problem+json:
+              examples:
+                internal-error:
+                  description: "Something unexpected failed. The cause is in the server\
+                    \ log, not in the response. A request that moves money was rolled\
+                    \ back and may be retried with the same Idempotency-Key."
+                  summary: Internal error
+                  value:
+                    status: 500
+                    title: Internal error
+                    type: /problems/internal-error
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Internal error
+      security:
+      - bearerAuth: []
+      summary: Create a merchant
+      tags:
+      - Merchants
+  /v1/merchants/current:
+    get:
+      description: "Returns the merchant the request acts for: the merchant of the\
+        \ API key, or the one the access token was switched to. A token that acts\
+        \ for no merchant gets `wrong-merchant`."
+      operationId: currentMerchant
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MerchantResponse"
+          description: The merchant.
+        "400":
+          content:
+            application/problem+json:
+              examples:
+                validation-error:
+                  description: "The body, a parameter or a header is missing or malformed.\
+                    \ Nothing was done, and an Idempotency-Key sent with the request\
+                    \ was not used up."
+                  summary: Request is not valid
+                  value:
+                    status: 400
+                    title: Request is not valid
+                    type: /problems/validation-error
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Request is not valid
+        "401":
+          content:
+            application/problem+json:
+              examples:
+                unauthenticated:
+                  description: "The request has no access token, or its token is expired\
+                    \ or invalid, or its API key is unknown, revoked or wrong. Sign\
+                    \ in at /v1/auth/login and send the token as Authorization: Bearer\
+                    \ <token>, or send a merchant's key as Authorization: ApiKey <key>."
+                  summary: Authentication required
+                  value:
+                    status: 401
+                    title: Authentication required
+                    type: /problems/unauthenticated
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Authentication required
+        "403":
+          content:
+            application/problem+json:
+              examples:
+                wrong-merchant:
+                  description: "The access token acts for another merchant, or for\
+                    \ none. Get a token that acts for this one from /v1/auth/switch-merchant.\
+                    \ The answer is the same whether or not the merchant exists."
+                  summary: Token does not act for this merchant
+                  value:
+                    status: 403
+                    title: Token does not act for this merchant
+                    type: /problems/wrong-merchant
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Token does not act for this merchant
+        "500":
+          content:
+            application/problem+json:
+              examples:
+                internal-error:
+                  description: "Something unexpected failed. The cause is in the server\
+                    \ log, not in the response. A request that moves money was rolled\
+                    \ back and may be retried with the same Idempotency-Key."
+                  summary: Internal error
+                  value:
+                    status: 500
+                    title: Internal error
+                    type: /problems/internal-error
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Internal error
+      security:
+      - bearerAuth: []
+      - apiKeyAuth: []
+      summary: The merchant I act for
+      tags:
+      - Merchants
+  /v1/merchants/{merchantId}:
+    get:
+      description: "Returns the merchant. Needs a token that acts for it, with any\
+        \ role."
+      operationId: getMerchant
+      parameters:
+      - description: The merchant's id.
+        in: path
+        name: merchantId
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MerchantResponse"
+          description: The merchant.
+        "400":
+          content:
+            application/problem+json:
+              examples:
+                validation-error:
+                  description: "The body, a parameter or a header is missing or malformed.\
+                    \ Nothing was done, and an Idempotency-Key sent with the request\
+                    \ was not used up."
+                  summary: Request is not valid
+                  value:
+                    status: 400
+                    title: Request is not valid
+                    type: /problems/validation-error
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Request is not valid
+        "401":
+          content:
+            application/problem+json:
+              examples:
+                unauthenticated:
+                  description: "The request has no access token, or its token is expired\
+                    \ or invalid, or its API key is unknown, revoked or wrong. Sign\
+                    \ in at /v1/auth/login and send the token as Authorization: Bearer\
+                    \ <token>, or send a merchant's key as Authorization: ApiKey <key>."
+                  summary: Authentication required
+                  value:
+                    status: 401
+                    title: Authentication required
+                    type: /problems/unauthenticated
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Authentication required
+        "403":
+          content:
+            application/problem+json:
+              examples:
+                forbidden:
+                  description: "The caller is signed in but may not do this: an API\
+                    \ key outside the endpoints meant for keys, a staff member where\
+                    \ only an owner may act, or anyone but an operator changing a\
+                    \ plan."
+                  summary: Not allowed
+                  value:
+                    status: 403
+                    title: Not allowed
+                    type: /problems/forbidden
+                wrong-merchant:
+                  description: "The access token acts for another merchant, or for\
+                    \ none. Get a token that acts for this one from /v1/auth/switch-merchant.\
+                    \ The answer is the same whether or not the merchant exists."
+                  summary: Token does not act for this merchant
+                  value:
+                    status: 403
+                    title: Token does not act for this merchant
+                    type: /problems/wrong-merchant
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: "Not allowed, or: Token does not act for this merchant"
+        "500":
+          content:
+            application/problem+json:
+              examples:
+                internal-error:
+                  description: "Something unexpected failed. The cause is in the server\
+                    \ log, not in the response. A request that moves money was rolled\
+                    \ back and may be retried with the same Idempotency-Key."
+                  summary: Internal error
+                  value:
+                    status: 500
+                    title: Internal error
+                    type: /problems/internal-error
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Internal error
+      security:
+      - bearerAuth: []
+      summary: Get a merchant
+      tags:
+      - Merchants
+  /v1/merchants/{merchantId}/api-keys:
+    get:
+      description: "Returns the keys of the merchant, revoked ones included, without\
+        \ their secrets. Needs a token that acts for the merchant as OWNER."
+      operationId: listApiKeys
+      parameters:
+      - description: The merchant's id.
+        in: path
+        name: merchantId
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiKeyListResponse"
+          description: The keys.
+        "400":
+          content:
+            application/problem+json:
+              examples:
+                validation-error:
+                  description: "The body, a parameter or a header is missing or malformed.\
+                    \ Nothing was done, and an Idempotency-Key sent with the request\
+                    \ was not used up."
+                  summary: Request is not valid
+                  value:
+                    status: 400
+                    title: Request is not valid
+                    type: /problems/validation-error
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Request is not valid
+        "401":
+          content:
+            application/problem+json:
+              examples:
+                unauthenticated:
+                  description: "The request has no access token, or its token is expired\
+                    \ or invalid, or its API key is unknown, revoked or wrong. Sign\
+                    \ in at /v1/auth/login and send the token as Authorization: Bearer\
+                    \ <token>, or send a merchant's key as Authorization: ApiKey <key>."
+                  summary: Authentication required
+                  value:
+                    status: 401
+                    title: Authentication required
+                    type: /problems/unauthenticated
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Authentication required
+        "403":
+          content:
+            application/problem+json:
+              examples:
+                forbidden:
+                  description: "The caller is signed in but may not do this: an API\
+                    \ key outside the endpoints meant for keys, a staff member where\
+                    \ only an owner may act, or anyone but an operator changing a\
+                    \ plan."
+                  summary: Not allowed
+                  value:
+                    status: 403
+                    title: Not allowed
+                    type: /problems/forbidden
+                wrong-merchant:
+                  description: "The access token acts for another merchant, or for\
+                    \ none. Get a token that acts for this one from /v1/auth/switch-merchant.\
+                    \ The answer is the same whether or not the merchant exists."
+                  summary: Token does not act for this merchant
+                  value:
+                    status: 403
+                    title: Token does not act for this merchant
+                    type: /problems/wrong-merchant
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: "Not allowed, or: Token does not act for this merchant"
+        "500":
+          content:
+            application/problem+json:
+              examples:
+                internal-error:
+                  description: "Something unexpected failed. The cause is in the server\
+                    \ log, not in the response. A request that moves money was rolled\
+                    \ back and may be retried with the same Idempotency-Key."
+                  summary: Internal error
+                  value:
+                    status: 500
+                    title: Internal error
+                    type: /problems/internal-error
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Internal error
+      security:
+      - bearerAuth: []
+      summary: List the API keys
+      tags:
+      - API keys
+    post:
+      description: "Creates a key of the merchant with the given scopes: payments:read,\
+        \ payments:write. The answer holds the whole key, which is not stored and\
+        \ cannot be shown again. Needs a token that acts for the merchant as OWNER."
+      operationId: createApiKey
+      parameters:
+      - description: The merchant's id.
+        in: path
+        name: merchantId
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateApiKey"
+        required: true
+      responses:
+        "201":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CreatedApiKeyResponse"
+          description: The key was created.
+        "400":
+          content:
+            application/problem+json:
+              examples:
+                validation-error:
+                  description: "The body, a parameter or a header is missing or malformed.\
+                    \ Nothing was done, and an Idempotency-Key sent with the request\
+                    \ was not used up."
+                  summary: Request is not valid
+                  value:
+                    status: 400
+                    title: Request is not valid
+                    type: /problems/validation-error
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Request is not valid
+        "401":
+          content:
+            application/problem+json:
+              examples:
+                unauthenticated:
+                  description: "The request has no access token, or its token is expired\
+                    \ or invalid, or its API key is unknown, revoked or wrong. Sign\
+                    \ in at /v1/auth/login and send the token as Authorization: Bearer\
+                    \ <token>, or send a merchant's key as Authorization: ApiKey <key>."
+                  summary: Authentication required
+                  value:
+                    status: 401
+                    title: Authentication required
+                    type: /problems/unauthenticated
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Authentication required
+        "403":
+          content:
+            application/problem+json:
+              examples:
+                forbidden:
+                  description: "The caller is signed in but may not do this: an API\
+                    \ key outside the endpoints meant for keys, a staff member where\
+                    \ only an owner may act, or anyone but an operator changing a\
+                    \ plan."
+                  summary: Not allowed
+                  value:
+                    status: 403
+                    title: Not allowed
+                    type: /problems/forbidden
+                wrong-merchant:
+                  description: "The access token acts for another merchant, or for\
+                    \ none. Get a token that acts for this one from /v1/auth/switch-merchant.\
+                    \ The answer is the same whether or not the merchant exists."
+                  summary: Token does not act for this merchant
+                  value:
+                    status: 403
+                    title: Token does not act for this merchant
+                    type: /problems/wrong-merchant
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: "Not allowed, or: Token does not act for this merchant"
+        "500":
+          content:
+            application/problem+json:
+              examples:
+                internal-error:
+                  description: "Something unexpected failed. The cause is in the server\
+                    \ log, not in the response. A request that moves money was rolled\
+                    \ back and may be retried with the same Idempotency-Key."
+                  summary: Internal error
+                  value:
+                    status: 500
+                    title: Internal error
+                    type: /problems/internal-error
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Internal error
+      security:
+      - bearerAuth: []
+      summary: Create an API key
+      tags:
+      - API keys
+  /v1/merchants/{merchantId}/api-keys/{keyId}:
+    delete:
+      description: "Revokes the key: requests with it are refused from now on. Revoking\
+        \ a revoked key changes nothing. Needs a token that acts for the merchant\
+        \ as OWNER."
+      operationId: revokeApiKey
+      parameters:
+      - description: The merchant's id.
+        in: path
+        name: merchantId
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - description: The key's id.
+        in: path
+        name: keyId
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        "204":
+          description: The key is revoked.
+        "400":
+          content:
+            application/problem+json:
+              examples:
+                validation-error:
+                  description: "The body, a parameter or a header is missing or malformed.\
+                    \ Nothing was done, and an Idempotency-Key sent with the request\
+                    \ was not used up."
+                  summary: Request is not valid
+                  value:
+                    status: 400
+                    title: Request is not valid
+                    type: /problems/validation-error
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Request is not valid
+        "401":
+          content:
+            application/problem+json:
+              examples:
+                unauthenticated:
+                  description: "The request has no access token, or its token is expired\
+                    \ or invalid, or its API key is unknown, revoked or wrong. Sign\
+                    \ in at /v1/auth/login and send the token as Authorization: Bearer\
+                    \ <token>, or send a merchant's key as Authorization: ApiKey <key>."
+                  summary: Authentication required
+                  value:
+                    status: 401
+                    title: Authentication required
+                    type: /problems/unauthenticated
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Authentication required
+        "403":
+          content:
+            application/problem+json:
+              examples:
+                forbidden:
+                  description: "The caller is signed in but may not do this: an API\
+                    \ key outside the endpoints meant for keys, a staff member where\
+                    \ only an owner may act, or anyone but an operator changing a\
+                    \ plan."
+                  summary: Not allowed
+                  value:
+                    status: 403
+                    title: Not allowed
+                    type: /problems/forbidden
+                wrong-merchant:
+                  description: "The access token acts for another merchant, or for\
+                    \ none. Get a token that acts for this one from /v1/auth/switch-merchant.\
+                    \ The answer is the same whether or not the merchant exists."
+                  summary: Token does not act for this merchant
+                  value:
+                    status: 403
+                    title: Token does not act for this merchant
+                    type: /problems/wrong-merchant
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: "Not allowed, or: Token does not act for this merchant"
+        "404":
+          content:
+            application/problem+json:
+              examples:
+                api-key-not-found:
+                  description: This merchant has no API key with this id.
+                  summary: API key not found
+                  value:
+                    status: 404
+                    title: API key not found
+                    type: /problems/api-key-not-found
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: API key not found
+        "500":
+          content:
+            application/problem+json:
+              examples:
+                internal-error:
+                  description: "Something unexpected failed. The cause is in the server\
+                    \ log, not in the response. A request that moves money was rolled\
+                    \ back and may be retried with the same Idempotency-Key."
+                  summary: Internal error
+                  value:
+                    status: 500
+                    title: Internal error
+                    type: /problems/internal-error
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Internal error
+      security:
+      - bearerAuth: []
+      summary: Revoke an API key
+      tags:
+      - API keys
+  /v1/merchants/{merchantId}/members:
+    get:
+      description: "Returns the members of the merchant, oldest first. Needs a token\
+        \ that acts for it, with any role."
+      operationId: listMembers
+      parameters:
+      - description: The merchant's id.
+        in: path
+        name: merchantId
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MemberListResponse"
+          description: The members.
+        "400":
+          content:
+            application/problem+json:
+              examples:
+                validation-error:
+                  description: "The body, a parameter or a header is missing or malformed.\
+                    \ Nothing was done, and an Idempotency-Key sent with the request\
+                    \ was not used up."
+                  summary: Request is not valid
+                  value:
+                    status: 400
+                    title: Request is not valid
+                    type: /problems/validation-error
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Request is not valid
+        "401":
+          content:
+            application/problem+json:
+              examples:
+                unauthenticated:
+                  description: "The request has no access token, or its token is expired\
+                    \ or invalid, or its API key is unknown, revoked or wrong. Sign\
+                    \ in at /v1/auth/login and send the token as Authorization: Bearer\
+                    \ <token>, or send a merchant's key as Authorization: ApiKey <key>."
+                  summary: Authentication required
+                  value:
+                    status: 401
+                    title: Authentication required
+                    type: /problems/unauthenticated
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Authentication required
+        "403":
+          content:
+            application/problem+json:
+              examples:
+                forbidden:
+                  description: "The caller is signed in but may not do this: an API\
+                    \ key outside the endpoints meant for keys, a staff member where\
+                    \ only an owner may act, or anyone but an operator changing a\
+                    \ plan."
+                  summary: Not allowed
+                  value:
+                    status: 403
+                    title: Not allowed
+                    type: /problems/forbidden
+                wrong-merchant:
+                  description: "The access token acts for another merchant, or for\
+                    \ none. Get a token that acts for this one from /v1/auth/switch-merchant.\
+                    \ The answer is the same whether or not the merchant exists."
+                  summary: Token does not act for this merchant
+                  value:
+                    status: 403
+                    title: Token does not act for this merchant
+                    type: /problems/wrong-merchant
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: "Not allowed, or: Token does not act for this merchant"
+        "500":
+          content:
+            application/problem+json:
+              examples:
+                internal-error:
+                  description: "Something unexpected failed. The cause is in the server\
+                    \ log, not in the response. A request that moves money was rolled\
+                    \ back and may be retried with the same Idempotency-Key."
+                  summary: Internal error
+                  value:
+                    status: 500
+                    title: Internal error
+                    type: /problems/internal-error
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Internal error
+      security:
+      - bearerAuth: []
+      summary: List the members
+      tags:
+      - Merchants
+    post:
+      description: Adds a registered user to the merchant with the given role. Needs
+        a token that acts for the merchant as OWNER.
+      operationId: addMember
+      parameters:
+      - description: The merchant's id.
+        in: path
+        name: merchantId
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AddMember"
+        required: true
+      responses:
+        "201":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MemberResponse"
+          description: The user is a member now.
+        "400":
+          content:
+            application/problem+json:
+              examples:
+                validation-error:
+                  description: "The body, a parameter or a header is missing or malformed.\
+                    \ Nothing was done, and an Idempotency-Key sent with the request\
+                    \ was not used up."
+                  summary: Request is not valid
+                  value:
+                    status: 400
+                    title: Request is not valid
+                    type: /problems/validation-error
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Request is not valid
+        "401":
+          content:
+            application/problem+json:
+              examples:
+                unauthenticated:
+                  description: "The request has no access token, or its token is expired\
+                    \ or invalid, or its API key is unknown, revoked or wrong. Sign\
+                    \ in at /v1/auth/login and send the token as Authorization: Bearer\
+                    \ <token>, or send a merchant's key as Authorization: ApiKey <key>."
+                  summary: Authentication required
+                  value:
+                    status: 401
+                    title: Authentication required
+                    type: /problems/unauthenticated
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Authentication required
+        "403":
+          content:
+            application/problem+json:
+              examples:
+                forbidden:
+                  description: "The caller is signed in but may not do this: an API\
+                    \ key outside the endpoints meant for keys, a staff member where\
+                    \ only an owner may act, or anyone but an operator changing a\
+                    \ plan."
+                  summary: Not allowed
+                  value:
+                    status: 403
+                    title: Not allowed
+                    type: /problems/forbidden
+                wrong-merchant:
+                  description: "The access token acts for another merchant, or for\
+                    \ none. Get a token that acts for this one from /v1/auth/switch-merchant.\
+                    \ The answer is the same whether or not the merchant exists."
+                  summary: Token does not act for this merchant
+                  value:
+                    status: 403
+                    title: Token does not act for this merchant
+                    type: /problems/wrong-merchant
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: "Not allowed, or: Token does not act for this merchant"
+        "409":
+          content:
+            application/problem+json:
+              examples:
+                already-member:
+                  description: The user is a member of this merchant already. Remove
+                    them first to give them another role.
+                  summary: User is already a member
+                  value:
+                    status: 409
+                    title: User is already a member
+                    type: /problems/already-member
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: User is already a member
+        "422":
+          content:
+            application/problem+json:
+              examples:
+                unknown-user:
+                  description: Only a registered user can be added to a merchant.
+                    Ask them to sign up first.
+                  summary: No user has this email
+                  value:
+                    status: 422
+                    title: No user has this email
+                    type: /problems/unknown-user
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: No user has this email
+        "500":
+          content:
+            application/problem+json:
+              examples:
+                internal-error:
+                  description: "Something unexpected failed. The cause is in the server\
+                    \ log, not in the response. A request that moves money was rolled\
+                    \ back and may be retried with the same Idempotency-Key."
+                  summary: Internal error
+                  value:
+                    status: 500
+                    title: Internal error
+                    type: /problems/internal-error
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Internal error
+      security:
+      - bearerAuth: []
+      summary: Add a member
+      tags:
+      - Merchants
+  /v1/merchants/{merchantId}/members/{userId}:
+    delete:
+      description: Removes the user from the merchant. The last OWNER cannot be removed.
+        The removed user keeps acting for the merchant until their token expires.
+        Needs a token that acts for the merchant as OWNER.
+      operationId: removeMember
+      parameters:
+      - description: The merchant's id.
+        in: path
+        name: merchantId
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - description: The member's user id.
+        in: path
+        name: userId
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        "204":
+          description: The user is no longer a member.
+        "400":
+          content:
+            application/problem+json:
+              examples:
+                validation-error:
+                  description: "The body, a parameter or a header is missing or malformed.\
+                    \ Nothing was done, and an Idempotency-Key sent with the request\
+                    \ was not used up."
+                  summary: Request is not valid
+                  value:
+                    status: 400
+                    title: Request is not valid
+                    type: /problems/validation-error
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Request is not valid
+        "401":
+          content:
+            application/problem+json:
+              examples:
+                unauthenticated:
+                  description: "The request has no access token, or its token is expired\
+                    \ or invalid, or its API key is unknown, revoked or wrong. Sign\
+                    \ in at /v1/auth/login and send the token as Authorization: Bearer\
+                    \ <token>, or send a merchant's key as Authorization: ApiKey <key>."
+                  summary: Authentication required
+                  value:
+                    status: 401
+                    title: Authentication required
+                    type: /problems/unauthenticated
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Authentication required
+        "403":
+          content:
+            application/problem+json:
+              examples:
+                forbidden:
+                  description: "The caller is signed in but may not do this: an API\
+                    \ key outside the endpoints meant for keys, a staff member where\
+                    \ only an owner may act, or anyone but an operator changing a\
+                    \ plan."
+                  summary: Not allowed
+                  value:
+                    status: 403
+                    title: Not allowed
+                    type: /problems/forbidden
+                wrong-merchant:
+                  description: "The access token acts for another merchant, or for\
+                    \ none. Get a token that acts for this one from /v1/auth/switch-merchant.\
+                    \ The answer is the same whether or not the merchant exists."
+                  summary: Token does not act for this merchant
+                  value:
+                    status: 403
+                    title: Token does not act for this merchant
+                    type: /problems/wrong-merchant
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: "Not allowed, or: Token does not act for this merchant"
+        "404":
+          content:
+            application/problem+json:
+              examples:
+                member-not-found:
+                  description: The user is not a member of this merchant.
+                  summary: Member not found
+                  value:
+                    status: 404
+                    title: Member not found
+                    type: /problems/member-not-found
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Member not found
+        "409":
+          content:
+            application/problem+json:
+              examples:
+                last-owner:
+                  description: The last owner of a merchant cannot be removed. Add
+                    another owner first.
+                  summary: Merchant would have no owner
+                  value:
+                    status: 409
+                    title: Merchant would have no owner
+                    type: /problems/last-owner
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Merchant would have no owner
+        "500":
+          content:
+            application/problem+json:
+              examples:
+                internal-error:
+                  description: "Something unexpected failed. The cause is in the server\
+                    \ log, not in the response. A request that moves money was rolled\
+                    \ back and may be retried with the same Idempotency-Key."
+                  summary: Internal error
+                  value:
+                    status: 500
+                    title: Internal error
+                    type: /problems/internal-error
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Internal error
+      security:
+      - bearerAuth: []
+      summary: Remove a member
+      tags:
+      - Merchants
+  /v1/merchants/{merchantId}/plan:
+    put:
+      description: Puts the merchant on another plan. Only an operator may.
+      operationId: changePlan
+      parameters:
+      - description: The merchant's id.
+        in: path
+        name: merchantId
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ChangePlan"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MerchantResponse"
+          description: The merchant on its new plan.
+        "400":
+          content:
+            application/problem+json:
+              examples:
+                validation-error:
+                  description: "The body, a parameter or a header is missing or malformed.\
+                    \ Nothing was done, and an Idempotency-Key sent with the request\
+                    \ was not used up."
+                  summary: Request is not valid
+                  value:
+                    status: 400
+                    title: Request is not valid
+                    type: /problems/validation-error
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Request is not valid
+        "401":
+          content:
+            application/problem+json:
+              examples:
+                unauthenticated:
+                  description: "The request has no access token, or its token is expired\
+                    \ or invalid, or its API key is unknown, revoked or wrong. Sign\
+                    \ in at /v1/auth/login and send the token as Authorization: Bearer\
+                    \ <token>, or send a merchant's key as Authorization: ApiKey <key>."
+                  summary: Authentication required
+                  value:
+                    status: 401
+                    title: Authentication required
+                    type: /problems/unauthenticated
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Authentication required
+        "403":
+          content:
+            application/problem+json:
+              examples:
+                forbidden:
+                  description: "The caller is signed in but may not do this: an API\
+                    \ key outside the endpoints meant for keys, a staff member where\
+                    \ only an owner may act, or anyone but an operator changing a\
+                    \ plan."
+                  summary: Not allowed
+                  value:
+                    status: 403
+                    title: Not allowed
+                    type: /problems/forbidden
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Not allowed
+        "404":
+          content:
+            application/problem+json:
+              examples:
+                merchant-not-found:
+                  description: "No merchant has this id, or the caller is not one\
+                    \ of its members. The two cases get the same answer."
+                  summary: Merchant not found
+                  value:
+                    status: 404
+                    title: Merchant not found
+                    type: /problems/merchant-not-found
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Merchant not found
+        "500":
+          content:
+            application/problem+json:
+              examples:
+                internal-error:
+                  description: "Something unexpected failed. The cause is in the server\
+                    \ log, not in the response. A request that moves money was rolled\
+                    \ back and may be retried with the same Idempotency-Key."
+                  summary: Internal error
+                  value:
+                    status: 500
+                    title: Internal error
+                    type: /problems/internal-error
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Internal error
+      security:
+      - bearerAuth: []
+      summary: Change the plan
+      tags:
+      - Merchants
   /v1/transfers:
     post:
       description: |-
@@ -428,8 +1682,9 @@ paths:
               examples:
                 unauthenticated:
                   description: "The request has no access token, or its token is expired\
-                    \ or invalid. Sign in at /v1/auth/login and send the token as\
-                    \ Authorization: Bearer <token>."
+                    \ or invalid, or its API key is unknown, revoked or wrong. Sign\
+                    \ in at /v1/auth/login and send the token as Authorization: Bearer\
+                    \ <token>, or send a merchant's key as Authorization: ApiKey <key>."
                   summary: Authentication required
                   value:
                     status: 401
@@ -613,8 +1868,9 @@ paths:
               examples:
                 unauthenticated:
                   description: "The request has no access token, or its token is expired\
-                    \ or invalid. Sign in at /v1/auth/login and send the token as\
-                    \ Authorization: Bearer <token>."
+                    \ or invalid, or its API key is unknown, revoked or wrong. Sign\
+                    \ in at /v1/auth/login and send the token as Authorization: Bearer\
+                    \ <token>, or send a merchant's key as Authorization: ApiKey <key>."
                   summary: Authentication required
                   value:
                     status: 401
@@ -693,8 +1949,9 @@ paths:
               examples:
                 unauthenticated:
                   description: "The request has no access token, or its token is expired\
-                    \ or invalid. Sign in at /v1/auth/login and send the token as\
-                    \ Authorization: Bearer <token>."
+                    \ or invalid, or its API key is unknown, revoked or wrong. Sign\
+                    \ in at /v1/auth/login and send the token as Authorization: Bearer\
+                    \ <token>, or send a merchant's key as Authorization: ApiKey <key>."
                   summary: Authentication required
                   value:
                     status: 401
@@ -771,8 +2028,9 @@ paths:
               examples:
                 unauthenticated:
                   description: "The request has no access token, or its token is expired\
-                    \ or invalid. Sign in at /v1/auth/login and send the token as\
-                    \ Authorization: Bearer <token>."
+                    \ or invalid, or its API key is unknown, revoked or wrong. Sign\
+                    \ in at /v1/auth/login and send the token as Authorization: Bearer\
+                    \ <token>, or send a merchant's key as Authorization: ApiKey <key>."
                   summary: Authentication required
                   value:
                     status: 401
@@ -861,8 +2119,9 @@ paths:
               examples:
                 unauthenticated:
                   description: "The request has no access token, or its token is expired\
-                    \ or invalid. Sign in at /v1/auth/login and send the token as\
-                    \ Authorization: Bearer <token>."
+                    \ or invalid, or its API key is unknown, revoked or wrong. Sign\
+                    \ in at /v1/auth/login and send the token as Authorization: Bearer\
+                    \ <token>, or send a merchant's key as Authorization: ApiKey <key>."
                   summary: Authentication required
                   value:
                     status: 401
@@ -970,8 +2229,9 @@ paths:
               examples:
                 unauthenticated:
                   description: "The request has no access token, or its token is expired\
-                    \ or invalid. Sign in at /v1/auth/login and send the token as\
-                    \ Authorization: Bearer <token>."
+                    \ or invalid, or its API key is unknown, revoked or wrong. Sign\
+                    \ in at /v1/auth/login and send the token as Authorization: Bearer\
+                    \ <token>, or send a merchant's key as Authorization: ApiKey <key>."
                   summary: Authentication required
                   value:
                     status: 401
@@ -1017,6 +2277,137 @@ paths:
       - Wallets
 components:
   schemas:
+    AddMember:
+      type: object
+      description: A registered user to add to the merchant.
+      properties:
+        email:
+          type: string
+          format: email
+          description: The user's email.
+          example: an@example.com
+          maxLength: 254
+          minLength: 0
+        role:
+          type: string
+          description: OWNER manages members and API keys; STAFF only looks.
+          enum:
+          - OWNER
+          - STAFF
+      required:
+      - email
+      - role
+    ApiKeyListResponse:
+      type: object
+      description: "The API keys of a merchant, revoked ones included."
+      properties:
+        items:
+          type: array
+          description: Oldest first.
+          items:
+            $ref: "#/components/schemas/ApiKeyResponse"
+    ApiKeyResponse:
+      type: object
+      description: "An API key. Its secret is shown once, when it is created, and\
+        \ never again."
+      properties:
+        createdAt:
+          type: string
+          format: date-time
+          description: When the key was created.
+        id:
+          type: string
+          format: uuid
+          description: The key's id.
+        name:
+          type: string
+          description: What the key is for.
+        prefix:
+          type: string
+          description: "The part of the key that is not secret: ldg_<prefix>_..."
+          example: k3j9x0aa
+        revokedAt:
+          type: string
+          format: date-time
+          description: When the key was revoked. Requests with it are refused since
+            then.
+        scopes:
+          type: array
+          description: What the key may be used for.
+          items:
+            type: string
+    ChangePlan:
+      type: object
+      description: The plan to put the merchant on.
+      properties:
+        plan:
+          type: string
+          description: FREE or PRO.
+          enum:
+          - FREE
+          - PRO
+      required:
+      - plan
+    CreateApiKey:
+      type: object
+      description: A new API key.
+      properties:
+        name:
+          type: string
+          description: What the key is for.
+          example: checkout server
+          maxLength: 100
+          minLength: 0
+        scopes:
+          type: array
+          description: "What the key may be used for: payments:read, payments:write."
+          items:
+            type: string
+            minLength: 1
+          minItems: 1
+      required:
+      - name
+      - scopes
+    CreateMerchant:
+      type: object
+      description: A new merchant.
+      properties:
+        name:
+          type: string
+          description: The merchant's name.
+          example: Phở 24
+          maxLength: 100
+          minLength: 0
+      required:
+      - name
+    CreatedApiKeyResponse:
+      type: object
+      description: "A new API key, with its secret. Store the key now: it cannot be\
+        \ shown again."
+      properties:
+        createdAt:
+          type: string
+          format: date-time
+          description: When the key was created.
+        id:
+          type: string
+          format: uuid
+          description: The key's id.
+        key:
+          type: string
+          description: "The whole key. Send it as `Authorization: ApiKey <key>`."
+        name:
+          type: string
+          description: What the key is for.
+        prefix:
+          type: string
+          description: "The part of the key that is not secret: ldg_<prefix>_..."
+          example: k3j9x0aa
+        scopes:
+          type: array
+          description: What the key may be used for.
+          items:
+            type: string
     DepositRequest:
       type: object
       description: The deposit to make.
@@ -1142,6 +2533,102 @@ components:
       required:
       - email
       - password
+    MemberListResponse:
+      type: object
+      description: The members of a merchant.
+      properties:
+        items:
+          type: array
+          description: Oldest member first.
+          items:
+            $ref: "#/components/schemas/MemberResponse"
+    MemberResponse:
+      type: object
+      description: A member of a merchant.
+      properties:
+        email:
+          type: string
+          description: The user's email.
+        role:
+          type: string
+          description: OWNER manages members and API keys; STAFF only looks.
+          enum:
+          - OWNER
+          - STAFF
+        since:
+          type: string
+          format: date-time
+          description: Member since.
+        userId:
+          type: string
+          format: uuid
+          description: The user's id.
+    MembershipListResponse:
+      type: object
+      description: The merchants the caller is a member of.
+      properties:
+        items:
+          type: array
+          description: Oldest membership first.
+          items:
+            $ref: "#/components/schemas/MembershipResponse"
+    MembershipResponse:
+      type: object
+      description: "A merchant, and the caller's role in it."
+      properties:
+        createdAt:
+          type: string
+          format: date-time
+          description: When the merchant was created.
+        id:
+          type: string
+          format: uuid
+          description: The merchant's id.
+        name:
+          type: string
+          description: The merchant's name.
+        payoutAccountId:
+          type: string
+          format: uuid
+          description: The ledger account the merchant is paid out from.
+        plan:
+          type: string
+          description: FREE or PRO. Only an operator changes it.
+          enum:
+          - FREE
+          - PRO
+        role:
+          type: string
+          description: The caller's role in the merchant. OWNER manages members and
+            API keys; STAFF only looks.
+          enum:
+          - OWNER
+          - STAFF
+    MerchantResponse:
+      type: object
+      description: A merchant.
+      properties:
+        createdAt:
+          type: string
+          format: date-time
+          description: When the merchant was created.
+        id:
+          type: string
+          format: uuid
+          description: The merchant's id.
+        name:
+          type: string
+          description: The merchant's name.
+        payoutAccountId:
+          type: string
+          format: uuid
+          description: The ledger account the merchant is paid out from.
+        plan:
+          type: string
+          description: FREE or PRO. Only an operator changes it.
+          enum:
+          - FREE
+          - PRO
     OpenWalletRequest:
       type: object
       description: The wallet to open.
@@ -1205,6 +2692,14 @@ components:
           - /problems/unauthenticated
           - /problems/invalid-credentials
           - /problems/email-taken
+          - /problems/forbidden
+          - /problems/wrong-merchant
+          - /problems/merchant-not-found
+          - /problems/member-not-found
+          - /problems/unknown-user
+          - /problems/already-member
+          - /problems/last-owner
+          - /problems/api-key-not-found
           - /problems/insufficient-funds
           - /problems/same-account-transfer
           - /problems/currency-mismatch
@@ -1233,6 +2728,16 @@ components:
       required:
       - email
       - password
+    SwitchMerchant:
+      type: object
+      description: The merchant the new token is to act for.
+      properties:
+        merchantId:
+          type: string
+          format: uuid
+          description: A merchant the caller is a member of.
+      required:
+      - merchantId
     TokenResponse:
       type: object
       description: "An access token. Send it as `Authorization: Bearer <accessToken>`."
@@ -1338,6 +2843,7 @@ components:
           description: What the user may do.
           enum:
           - CUSTOMER
+          - OPS
     WalletListResponse:
       type: object
       description: The caller's wallets.
@@ -1370,6 +2876,11 @@ components:
           description: Id of the wallet.
           example: 01a11ad9-7eb8-7b3e-9d1f-2f3c6f1c2a10
   securitySchemes:
+    apiKeyAuth:
+      description: "A merchant's API key, sent as `ApiKey ldg_<prefix>_<secret>`."
+      in: header
+      name: Authorization
+      type: apiKey
     bearerAuth:
       bearerFormat: JWT
       description: Access token from /v1/auth/login.

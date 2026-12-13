@@ -1,6 +1,9 @@
 package dev.ledgerly.identity.internal.web;
 
+import dev.ledgerly.identity.Caller;
+import dev.ledgerly.identity.internal.application.JwtIssuer;
 import dev.ledgerly.identity.internal.application.LoginResult;
+import dev.ledgerly.identity.internal.application.MerchantService;
 import dev.ledgerly.identity.internal.application.RegisterResult;
 import dev.ledgerly.identity.internal.application.UserService;
 import dev.ledgerly.shared.problem.ProblemException;
@@ -32,9 +35,13 @@ class AuthController {
     private static final String INVALID_CREDENTIALS = "Email or password is wrong";
 
     private final UserService users;
+    private final MerchantService merchants;
+    private final JwtIssuer tokens;
 
-    AuthController(UserService users) {
+    AuthController(UserService users, MerchantService merchants, JwtIssuer tokens) {
         this.users = users;
+        this.merchants = merchants;
+        this.tokens = tokens;
     }
 
     @Operation(operationId = "register", summary = "Sign up", description = """
@@ -70,5 +77,20 @@ class AuthController {
             case LoginResult.InvalidCredentials invalid ->
                 throw new ProblemException(ProblemType.INVALID_CREDENTIALS, INVALID_CREDENTIALS);
         };
+    }
+
+    @Operation(operationId = "switchMerchant", summary = "Act for a merchant", description = """
+            Issues a new access token of the caller that acts for one of the merchants they are a member of, with \
+            the role they have there now. Endpoints of a merchant need such a token. A member who is removed \
+            keeps acting for the merchant until this token expires.""")
+    @ApiResponse(responseCode = "200", description = "The access token for the merchant.")
+    @ProblemResponses({ProblemType.UNAUTHENTICATED, ProblemType.MERCHANT_NOT_FOUND})
+    @PostMapping("/switch-merchant")
+    TokenResponse switchMerchant(Caller caller, @Valid @RequestBody MerchantRequests.SwitchMerchant request) {
+        String token = merchants
+                .tokenActingFor(caller, request.merchantId())
+                .orElseThrow(() -> new ProblemException(
+                        ProblemType.MERCHANT_NOT_FOUND, "You are not a member of a merchant with this id"));
+        return new TokenResponse(token, "Bearer", tokens.ttl().toSeconds());
     }
 }

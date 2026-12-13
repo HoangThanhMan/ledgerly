@@ -62,6 +62,12 @@ class LedgerService implements LedgerApi {
     }
 
     @Override
+    @Transactional
+    public AccountView openMerchantPayoutAccount(Currency currency) {
+        return accounts.insertMerchantPayout(currency);
+    }
+
+    @Override
     @Transactional(readOnly = true)
     public List<AccountView> accountsOwnedBy(UUID ownerId) {
         return accounts.findOwnedBy(ownerId);

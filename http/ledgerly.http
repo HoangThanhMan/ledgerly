@@ -83,3 +83,67 @@ Authorization: Bearer {{token}}
 
 ### Without a token: 401 unauthenticated
 GET {{base}}/v1/wallets
+
+### Create a merchant: you are its OWNER
+# @name merchant
+POST {{base}}/v1/merchants
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{"name": "Demo shop"}
+
+###
+@merchantId = {{merchant.response.body.$.id}}
+
+### Act for the merchant: a new token, with the merchant in it
+# @name switched
+POST {{base}}/v1/auth/switch-merchant
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{"merchantId": "{{merchantId}}"}
+
+###
+@merchantToken = {{switched.response.body.$.accessToken}}
+
+### Your merchants and your role in each
+GET {{base}}/v1/merchants
+Authorization: Bearer {{token}}
+
+### The members of the merchant
+GET {{base}}/v1/merchants/{{merchantId}}/members
+Authorization: Bearer {{merchantToken}}
+
+### Add a registered user as STAFF (sign them up first)
+POST {{base}}/v1/merchants/{{merchantId}}/members
+Authorization: Bearer {{merchantToken}}
+Content-Type: application/json
+
+{"email": "staff@example.com", "role": "STAFF"}
+
+### Create an API key: the answer is the only time its secret is shown
+# @name apiKey
+POST {{base}}/v1/merchants/{{merchantId}}/api-keys
+Authorization: Bearer {{merchantToken}}
+Content-Type: application/json
+
+{"name": "checkout server", "scopes": ["payments:read", "payments:write"]}
+
+###
+@key = {{apiKey.response.body.$.key}}
+
+### The merchant, called with the API key
+GET {{base}}/v1/merchants/current
+Authorization: ApiKey {{key}}
+
+### The merchant's API keys, without their secrets
+GET {{base}}/v1/merchants/{{merchantId}}/api-keys
+Authorization: Bearer {{merchantToken}}
+
+### An API key cannot list wallets: 403 forbidden
+GET {{base}}/v1/wallets
+Authorization: ApiKey {{key}}
+
+### Revoke the key: from now on it gets 401
+DELETE {{base}}/v1/merchants/{{merchantId}}/api-keys/{{apiKey.response.body.$.id}}
+Authorization: Bearer {{merchantToken}}

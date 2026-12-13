@@ -38,8 +38,21 @@ public final class AuthDriver {
         }
     }
 
+    /** A user signed up by {@link #signUp}: their email, and the access token they got by signing in. */
+    public record SignedUp(String email, String token) {
+
+        public UUID userId() {
+            return userIdOf(token);
+        }
+    }
+
     /** Signs up a user with a unique email and signs them in. */
     public static String register(RestTestClient client) {
+        return signUp(client).token();
+    }
+
+    /** Signs up a user with a unique email and signs them in. */
+    public static SignedUp signUp(RestTestClient client) {
         String email = "user-" + UUID.randomUUID() + "@test.ledgerly.dev";
         client.post()
                 .uri("/v1/auth/register")
@@ -48,6 +61,11 @@ public final class AuthDriver {
                 .exchange()
                 .expectStatus()
                 .isCreated();
+        return new SignedUp(email, login(client, email));
+    }
+
+    /** Signs a user of {@link #signUp} in again, for a token that carries what has changed since. */
+    public static String login(RestTestClient client, String email) {
         Map<String, Object> token = requireNonNull(client.post()
                 .uri("/v1/auth/login")
                 .contentType(MediaType.APPLICATION_JSON)

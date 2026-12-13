@@ -39,8 +39,9 @@ public enum ProblemType {
             HttpStatus.UNAUTHORIZED,
             "unauthenticated",
             "Authentication required",
-            "The request has no access token, or its token is expired or invalid. Sign in at /v1/auth/login and"
-                    + " send the token as Authorization: Bearer <token>."),
+            "The request has no access token, or its token is expired or invalid, or its API key is unknown,"
+                    + " revoked or wrong. Sign in at /v1/auth/login and send the token as Authorization: Bearer"
+                    + " <token>, or send a merchant's key as Authorization: ApiKey <key>."),
     INVALID_CREDENTIALS(
             HttpStatus.UNAUTHORIZED,
             "invalid-credentials",
@@ -51,6 +52,45 @@ public enum ProblemType {
             "email-taken",
             "Email is already registered",
             "A user with this email exists. Emails are compared regardless of case. Sign in instead."),
+    FORBIDDEN(
+            HttpStatus.FORBIDDEN,
+            "forbidden",
+            "Not allowed",
+            "The caller is signed in but may not do this: an API key outside the endpoints meant for keys, a staff"
+                    + " member where only an owner may act, or anyone but an operator changing a plan."),
+    WRONG_MERCHANT(
+            HttpStatus.FORBIDDEN,
+            "wrong-merchant",
+            "Token does not act for this merchant",
+            "The access token acts for another merchant, or for none. Get a token that acts for this one from"
+                    + " /v1/auth/switch-merchant. The answer is the same whether or not the merchant exists."),
+    MERCHANT_NOT_FOUND(
+            HttpStatus.NOT_FOUND,
+            "merchant-not-found",
+            "Merchant not found",
+            "No merchant has this id, or the caller is not one of its members. The two cases get the same answer."),
+    MEMBER_NOT_FOUND(
+            HttpStatus.NOT_FOUND, "member-not-found", "Member not found", "The user is not a member of this merchant."),
+    UNKNOWN_USER(
+            HttpStatus.UNPROCESSABLE_CONTENT,
+            "unknown-user",
+            "No user has this email",
+            "Only a registered user can be added to a merchant. Ask them to sign up first."),
+    ALREADY_MEMBER(
+            HttpStatus.CONFLICT,
+            "already-member",
+            "User is already a member",
+            "The user is a member of this merchant already. Remove them first to give them another role."),
+    LAST_OWNER(
+            HttpStatus.CONFLICT,
+            "last-owner",
+            "Merchant would have no owner",
+            "The last owner of a merchant cannot be removed. Add another owner first."),
+    API_KEY_NOT_FOUND(
+            HttpStatus.NOT_FOUND,
+            "api-key-not-found",
+            "API key not found",
+            "This merchant has no API key with this id."),
     INSUFFICIENT_FUNDS(
             HttpStatus.UNPROCESSABLE_CONTENT,
             "insufficient-funds",
