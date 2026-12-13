@@ -37,7 +37,11 @@ class WorkerRoleIT {
     void hasTheListenerAndTheJobsAndNoController() {
         assertThat(RoleBeans.controllers(context)).isEmpty();
         assertThat(RoleBeans.kafkaListeners(context)).isEqualTo(1);
-        assertThat(RoleBeans.scheduledTasks(context)).containsExactly("IdempotencyCleanupJob.deleteExpiredKeys");
+        assertThat(RoleBeans.scheduledTasks(context))
+                .containsExactly(
+                        "IdempotencyCleanupJob.deleteExpiredKeys",
+                        "PaymentJobScheduler.declineOverdue",
+                        "PaymentJobScheduler.screenPending");
     }
 
     @Test

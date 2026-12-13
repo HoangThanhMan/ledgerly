@@ -144,6 +144,46 @@ Authorization: Bearer {{merchantToken}}
 GET {{base}}/v1/wallets
 Authorization: ApiKey {{key}}
 
+### Pay the merchant from the first wallet: 202, the money is held while the payment is screened
+# @name payment
+POST {{base}}/v1/payments
+Authorization: Bearer {{token}}
+Idempotency-Key: 4b7e2a8c-1d3f-4e5a-9b6c-7d8e9f0a1b2c
+Content-Type: application/json
+
+{"merchantId": "{{merchantId}}", "walletId": "{{a}}", "amount": "100000", "currency": "VND", "merchantReference": "order-1"}
+
+###
+@paymentId = {{payment.response.body.$.id}}
+
+### The wallet: the payment's amount is held, not yet spent
+GET {{base}}/v1/wallets/{{a}}
+Authorization: Bearer {{token}}
+
+### Wait up to 2 s for the decision: CAPTURED under the plan's limit
+GET {{base}}/v1/payments/{{paymentId}}?wait=2s
+Authorization: Bearer {{token}}
+
+### The merchant's server reads the payment with its API key
+GET {{base}}/v1/payments/{{paymentId}}
+Authorization: ApiKey {{key}}
+
+### The merchant's server refunds 40,000 VND of it
+POST {{base}}/v1/payments/{{paymentId}}/refunds
+Authorization: ApiKey {{key}}
+Idempotency-Key: 9c1d2e3f-4a5b-4c6d-8e7f-0a1b2c3d4e5f
+Content-Type: application/json
+
+{"amount": "40000", "currency": "VND"}
+
+### Refunding more than is left: 422 refund-exceeds-payment
+POST {{base}}/v1/payments/{{paymentId}}/refunds
+Authorization: Bearer {{merchantToken}}
+Idempotency-Key: 0d2e3f4a-5b6c-4d7e-8f90-1a2b3c4d5e6f
+Content-Type: application/json
+
+{"amount": "60001", "currency": "VND"}
+
 ### Revoke the key: from now on it gets 401
 DELETE {{base}}/v1/merchants/{{merchantId}}/api-keys/{{apiKey.response.body.$.id}}
 Authorization: Bearer {{merchantToken}}

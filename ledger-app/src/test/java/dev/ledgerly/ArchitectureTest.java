@@ -52,6 +52,7 @@ class ArchitectureTest {
             "idempotency", Set.of("shared"),
             "outbox", Set.of("shared", "contracts"),
             "notifications", Set.of("shared", "contracts"),
+            "payments", Set.of("shared", "identity", "ledger", "idempotency"),
             "wallet", Set.of("shared", "contracts", "identity", "ledger", "idempotency", "outbox"));
 
     @ArchTest

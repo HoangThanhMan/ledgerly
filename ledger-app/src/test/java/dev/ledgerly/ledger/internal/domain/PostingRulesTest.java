@@ -50,7 +50,7 @@ class PostingRulesTest {
 
     @Test
     void accountThatAllowsNegativeBalanceMayGoBelowZero() {
-        Account funding = new Account(UUID.randomUUID(), vnd(0), true);
+        Account funding = new Account(UUID.randomUUID(), vnd(0), vnd(0), true);
 
         PostingDecision decision = PostingRules.apply(List.of(funding, target), transfer(funding, target, 500));
 
@@ -127,7 +127,7 @@ class PostingRulesTest {
 
     @Test
     void creditThatWouldOverflowTheBalanceIsRejected() {
-        Account full = new Account(UUID.randomUUID(), vnd(Long.MAX_VALUE), false);
+        Account full = new Account(UUID.randomUUID(), vnd(Long.MAX_VALUE), vnd(0), false);
 
         PostingDecision decision = PostingRules.apply(List.of(source, full), transfer(source, full, 1));
 
@@ -136,15 +136,49 @@ class PostingRulesTest {
 
     @Test
     void debitThatWouldUnderflowAnAccountAllowedToGoNegativeIsRejected() {
-        Account overdrawn = new Account(UUID.randomUUID(), vnd(Long.MIN_VALUE), true);
+        Account overdrawn = new Account(UUID.randomUUID(), vnd(Long.MIN_VALUE), vnd(0), true);
 
         PostingDecision decision = PostingRules.apply(List.of(overdrawn, target), transfer(overdrawn, target, 1));
 
         assertThat(decision).isEqualTo(new Rejected(new BalanceLimitExceeded(overdrawn.id())));
     }
 
+    @Test
+    void heldMoneyCannotBeSpent() {
+        Account holding = wallet(1_000, 400);
+
+        PostingDecision decision = PostingRules.apply(List.of(holding, target), transfer(holding, target, 601));
+
+        assertThat(decision).isEqualTo(new Rejected(new InsufficientFunds(holding.id(), vnd(600), vnd(601))));
+    }
+
+    @Test
+    void spendingTheWholeAvailableAmountIsAccepted() {
+        Account holding = wallet(1_000, 400);
+
+        PostingDecision decision = PostingRules.apply(List.of(holding, target), transfer(holding, target, 600));
+
+        assertThat(decision)
+                .isEqualTo(new Accepted(List.of(
+                        new EntryDraft(holding.id(), vnd(-600), vnd(400)),
+                        new EntryDraft(target.id(), vnd(600), vnd(600)))));
+    }
+
+    @Test
+    void walletWhoseWholeBalanceIsHeldStillReceivesMoney() {
+        Account holding = wallet(1_000, 1_000);
+
+        PostingDecision decision = PostingRules.apply(List.of(source, holding), transfer(source, holding, 100));
+
+        assertThat(decision).isInstanceOf(Accepted.class);
+    }
+
     private static Account wallet(long balance) {
-        return new Account(UUID.randomUUID(), vnd(balance), false);
+        return wallet(balance, 0);
+    }
+
+    private static Account wallet(long balance, long held) {
+        return new Account(UUID.randomUUID(), vnd(balance), vnd(held), false);
     }
 
     private static List<Posting> transfer(Account from, Account to, long amount) {

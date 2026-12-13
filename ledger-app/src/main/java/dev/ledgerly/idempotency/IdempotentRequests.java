@@ -56,6 +56,9 @@ public final class IdempotentRequests {
         /** 201 with the representation of what was created. */
         record Created(UUID resourceId, Object body) implements Reply {}
 
+        /** 202 with the representation of what was accepted: it exists, but its outcome is decided later. */
+        record Accepted(UUID resourceId, Object body) implements Reply {}
+
         /** A business rejection. The exception only carries the problem here, it is not thrown. */
         record Rejected(ProblemException problem) implements Reply {}
     }
@@ -110,6 +113,9 @@ public final class IdempotentRequests {
             case Reply.Created created ->
                 new StoredResponse(
                         HttpStatus.CREATED.value(), json.writeValueAsString(created.body()), created.resourceId());
+            case Reply.Accepted accepted ->
+                new StoredResponse(
+                        HttpStatus.ACCEPTED.value(), json.writeValueAsString(accepted.body()), accepted.resourceId());
             case Reply.Rejected rejected -> {
                 ProblemException exception = rejected.problem();
                 ProblemDetail problem = exception.type().toProblemDetail(exception.getMessage());

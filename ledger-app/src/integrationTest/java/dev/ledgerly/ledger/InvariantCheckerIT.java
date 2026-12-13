@@ -75,6 +75,27 @@ class InvariantCheckerIT extends AbstractIntegrationTest {
     }
 
     @Test
+    void heldAmountThatDriftedFromItsHoldsViolatesH1() {
+        UUID wallet = fundedWallet(500);
+        ledger.placeHold(wallet, Money.of(200, VND), UUID.randomUUID());
+
+        Map<String, List<Map<String, @Nullable Object>>> violations = inRolledBackTransaction(() -> {
+            jdbc.sql("UPDATE accounts SET held = held + 50 WHERE id = :id")
+                    .param("id", wallet)
+                    .update();
+            return checker.violations();
+        });
+
+        assertThat(violations).containsOnlyKeys("H1");
+        assertThat(violations.get("H1"))
+                .singleElement()
+                .satisfies(row -> assertThat(row)
+                        .containsEntry("id", wallet)
+                        .containsEntry("held", 250L)
+                        .containsEntry("active_holds", 200L));
+    }
+
+    @Test
     void transactionWhoseEntriesDoNotSumToZeroViolatesI1() {
         UUID wallet = fundedWallet(500);
 

@@ -1,6 +1,7 @@
 package dev.ledgerly.identity.internal.web;
 
 import dev.ledgerly.identity.Caller;
+import dev.ledgerly.identity.Requester;
 import io.swagger.v3.oas.models.OpenAPI;
 import io.swagger.v3.oas.models.security.SecurityRequirement;
 import io.swagger.v3.oas.models.security.SecurityScheme;
@@ -19,11 +20,12 @@ class OpenApiSecurity implements GlobalOpenApiCustomizer {
     private static final String BEARER = "bearerAuth";
     private static final String API_KEY = "apiKeyAuth";
     private static final Set<String> OPEN_PATHS = Set.of("/v1/auth/register", "/v1/auth/login");
-    private static final String FOR_API_KEYS = "/v1/merchants/current";
+    private static final Set<String> FOR_API_KEYS =
+            Set.of("/v1/merchants/current", "/v1/payments/{id}", "/v1/payments/{id}/refunds");
 
     static {
         // The caller comes from the access token, not from the request: it is no parameter of the operation.
-        SpringDocUtils.getConfig().addRequestWrapperToIgnore(Caller.class);
+        SpringDocUtils.getConfig().addRequestWrapperToIgnore(Caller.class, Requester.class);
     }
 
     @Override
@@ -49,7 +51,7 @@ class OpenApiSecurity implements GlobalOpenApiCustomizer {
                 item.readOperations()
                         .forEach(operation -> operation.addSecurityItem(new SecurityRequirement().addList(BEARER)));
             }
-            if (path.equals(FOR_API_KEYS)) {
+            if (FOR_API_KEYS.contains(path)) {
                 item.readOperations()
                         .forEach(operation -> operation.addSecurityItem(new SecurityRequirement().addList(API_KEY)));
             }

@@ -20,7 +20,7 @@ import java.util.stream.Collectors;
  *
  * <p>Malformed postings (fewer than two, a zero amount, the same account twice, or not summing to zero) are
  * programming errors and throw {@link IllegalArgumentException}. Conditions a client can cause (unknown account,
- * wrong currency, not enough money, a balance past what a {@code long} can hold) are returned as
+ * wrong currency, not enough available money, a balance past what a {@code long} can hold) are returned as
  * {@link PostingDecision.Rejected}.
  */
 public final class PostingRules {
@@ -48,9 +48,10 @@ public final class PostingRules {
             } catch (ArithmeticException overflow) {
                 return new PostingDecision.Rejected(new BalanceLimitExceeded(account.id()));
             }
-            if (balanceAfter.isNegative() && !account.allowNegative()) {
+            // Held money stays in the balance but may not be spent: a debit must fit in what is available.
+            if (!account.allowNegative() && balanceAfter.minus(account.held()).isNegative()) {
                 return new PostingDecision.Rejected(new InsufficientFunds(
-                        account.id(), balance, posting.amount().negate()));
+                        account.id(), account.available(), posting.amount().negate()));
             }
             entries.add(new EntryDraft(account.id(), posting.amount(), balanceAfter));
         }

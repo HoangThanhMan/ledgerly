@@ -51,7 +51,11 @@ class OpenApiDocumentIT extends AbstractIntegrationTest {
             "PUT /v1/merchants/{merchantId}/plan",
             "POST /v1/merchants/{merchantId}/api-keys",
             "GET /v1/merchants/{merchantId}/api-keys",
-            "DELETE /v1/merchants/{merchantId}/api-keys/{keyId}");
+            "DELETE /v1/merchants/{merchantId}/api-keys/{keyId}",
+            "POST /v1/payments",
+            "GET /v1/payments/{id}",
+            "POST /v1/payments/{id}/review",
+            "POST /v1/payments/{id}/refunds");
 
     private static final List<String> MONEY_MOVING_PATHS = List.of("/v1/transfers", "/v1/admin/deposits");
 
@@ -120,7 +124,11 @@ class OpenApiDocumentIT extends AbstractIntegrationTest {
                         "changePlan",
                         "createApiKey",
                         "listApiKeys",
-                        "revokeApiKey");
+                        "revokeApiKey",
+                        "createPayment",
+                        "getPayment",
+                        "reviewPayment",
+                        "refundPayment");
     }
 
     @Test
@@ -138,6 +146,11 @@ class OpenApiDocumentIT extends AbstractIntegrationTest {
                         "TransferResponse",
                         "DepositRequest",
                         "DepositResponse",
+                        "CreatePaymentRequest",
+                        "PaymentResponse",
+                        "ReviewRequest",
+                        "RefundRequest",
+                        "RefundResponse",
                         "Problem");
         schemas.forEach((name, schema) -> {
             @SuppressWarnings("unchecked")

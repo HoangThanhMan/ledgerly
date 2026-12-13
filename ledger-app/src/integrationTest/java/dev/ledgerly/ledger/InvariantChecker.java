@@ -7,19 +7,26 @@ import java.nio.file.Path;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import org.jspecify.annotations.Nullable;
 import org.springframework.jdbc.core.simple.JdbcClient;
 
 /**
- * Checks the ledger invariants I1–I4 with the statements of {@code scripts/invariants.sql}, the same file that is
+ * Checks the ledger invariants I1–I4, the hold invariants H1–H2 and the payment invariants P1–P2 with the statements of {@code scripts/invariants.sql}, the same file that is
  * run by hand after load tests.
  */
 public final class InvariantChecker {
 
     private static final String SCRIPT = "scripts/invariants.sql";
-    private static final Pattern INVARIANT_HEADER = Pattern.compile("^-- (I\\d+):.*");
+    private static final Pattern INVARIANT_HEADER = Pattern.compile("^-- ([A-Z]\\d+):.*");
+
+    /**
+     * Invariants that hold only while the scheduled jobs run. The tests switch the jobs off and run them by hand, so
+     * a payment a test leaves pending would break them. They are checked by hand after load tests.
+     */
+    private static final Set<String> NEED_THE_SCHEDULER = Set.of("P3");
 
     private final JdbcClient jdbc;
     private final Map<String, String> statements;
@@ -27,9 +34,10 @@ public final class InvariantChecker {
     public InvariantChecker(JdbcClient jdbc) {
         this.jdbc = jdbc;
         this.statements = parse(read(locateScript()));
+        this.statements.keySet().removeAll(NEED_THE_SCHEDULER);
     }
 
-    /** The rows that violate each invariant, keyed by invariant ({@code I1}, {@code I2}, …). Empty if sound. */
+    /** The rows that violate each invariant, keyed by invariant ({@code I1}, …, {@code H1}, …). Empty if sound. */
     public Map<String, List<Map<String, @Nullable Object>>> violations() {
         Map<String, List<Map<String, @Nullable Object>>> violations = new LinkedHashMap<>();
         statements.forEach((invariant, sql) -> {
@@ -41,7 +49,7 @@ public final class InvariantChecker {
         return violations;
     }
 
-    /** One statement per invariant: the lines from an {@code -- I<n>:} comment up to the terminating semicolon. */
+    /** One statement per invariant: the lines from an {@code -- I<n>:} or {@code -- H<n>:} comment up to the terminating semicolon. */
     static Map<String, String> parse(List<String> lines) {
         Map<String, String> statements = new LinkedHashMap<>();
         @Nullable String invariant = null;

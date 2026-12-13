@@ -80,7 +80,9 @@ class SecurityConfig {
                                 "/swagger-ui.html")
                         .permitAll()
                         // The endpoints for merchants' servers: an API key, or a token that acts for the merchant.
-                        .requestMatchers(HttpMethod.GET, "/v1/merchants/current")
+                        .requestMatchers(HttpMethod.GET, "/v1/merchants/current", "/v1/payments/*")
+                        .authenticated()
+                        .requestMatchers(HttpMethod.POST, "/v1/payments/*/refunds")
                         .authenticated()
                         .anyRequest()
                         .access(user))

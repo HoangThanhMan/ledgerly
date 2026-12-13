@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # A short tour of the API, printed step by step: sign up, open two wallets, deposit, transfer, retry the transfer
 # with the same Idempotency-Key, read the notification the worker wrote for the receiving wallet, then create a
-# merchant, add a member, call the API with a merchant's API key and revoke it.
+# merchant, add a member, call the API with a merchant's API key and revoke it, pay the merchant, refund part of the
+# payment, and have an operator approve a payment over the plan's limit.
 #
 #   docker compose --profile full up -d --wait
 #   scripts/demo.sh
@@ -40,6 +41,7 @@ say "Sign up and sign in"
 PASSWORD=demo-password-1
 EMAIL=$(signup)
 TOKEN=$(login "$EMAIL")
+CUSTOMER_TOKEN=$TOKEN
 show "user $EMAIL"
 
 say "Open two wallets"
@@ -85,6 +87,7 @@ merchant=$(post /v1/merchants -d '{"name":"Demo shop"}')
 M=$(jq -r .id <<<"$merchant")
 show "merchant $M on plan $(jq -r .plan <<<"$merchant"), you are its $(jq -r .role <<<"$merchant")"
 TOKEN=$(post /v1/auth/switch-merchant -d "{\"merchantId\":\"$M\"}" | jq -r .accessToken)
+MERCHANT_TOKEN=$TOKEN
 
 say "Add a second user as STAFF"
 STAFF=$(signup)
@@ -104,10 +107,46 @@ status=$(curl -sS -o /dev/null -w '%{http_code}' -H "Authorization: ApiKey $API_
 show "the revoked key now gets HTTP $status"
 [ "$status" = 401 ] || { echo "the revoked key was not refused" >&2; exit 1; }
 
-say "An operator puts the merchant on the PRO plan"
+say "Pay the merchant 120,000 VND from wallet A"
+TOKEN=$CUSTOMER_TOKEN
+payment=$(post /v1/payments -H "Idempotency-Key: $(key)" \
+  -d "{\"merchantId\":\"$M\",\"walletId\":\"$A\",\"amount\":\"120000\",\"currency\":\"VND\",\"merchantReference\":\"order-1\"}")
+P=$(jq -r .id <<<"$payment")
+wallet=$(get "/v1/wallets/$A")
+show "payment $P is $(jq -r .status <<<"$payment")" \
+  "A holds $(vnd "$(jq -r .balance <<<"$wallet")"), of which $(vnd "$(jq -r .held <<<"$wallet")") is held"
+decided=$(get "/v1/payments/$P?wait=5s")
+wallet=$(get "/v1/wallets/$A")
+show "a moment later the payment is $(jq -r .status <<<"$decided")" \
+  "A holds $(vnd "$(jq -r .balance <<<"$wallet")"), $(vnd "$(jq -r .held <<<"$wallet")") held"
+[ "$(jq -r .status <<<"$decided")" = CAPTURED ] || { echo "the payment was not captured" >&2; exit 1; }
+
+say "The merchant refunds 20,000 VND of it"
+TOKEN=$MERCHANT_TOKEN
+refund=$(post "/v1/payments/$P/refunds" -H "Idempotency-Key: $(key)" -d '{"amount":"20000","currency":"VND"}')
+show "refund $(jq -r .id <<<"$refund") of $(vnd "$(jq -r .amount <<<"$refund")")"
+TOKEN=$CUSTOMER_TOKEN
+show "the payment has $(vnd "$(get "/v1/payments/$P" | jq -r .refundedAmount)") refunded," \
+  "A holds $(vnd "$(balance "$A")")"
+
+say "A payment over the FREE plan's limit of 2,000,000 VND waits for an operator"
+post /v1/admin/deposits -H "Idempotency-Key: $(key)" \
+  -d "{\"walletId\":\"$A\",\"amount\":\"3000000\",\"currency\":\"VND\"}" >/dev/null
+large=$(post /v1/payments -H "Idempotency-Key: $(key)" \
+  -d "{\"merchantId\":\"$M\",\"walletId\":\"$A\",\"amount\":\"2500000\",\"currency\":\"VND\"}")
+L=$(jq -r .id <<<"$large")
+for _ in $(seq 20); do
+  status=$(get "/v1/payments/$L?wait=1s" | jq -r .status)
+  [ "$status" = PENDING_RISK ] || break
+done
+show "payment $L is $status"
+[ "$status" = IN_REVIEW ] || { echo "the large payment did not go to review" >&2; exit 1; }
+
+say "An operator approves it, then puts the merchant on the PRO plan"
 OPERATOR=$(signup)
 psql -c "UPDATE users SET role = 'OPS' WHERE email = '$OPERATOR'" >/dev/null
 TOKEN=$(login "$OPERATOR")
+show "payment $L is $(post "/v1/payments/$L/review" -d '{"decision":"APPROVE"}' | jq -r .status)"
 show "merchant $M is on plan $(put "/v1/merchants/$M/plan" -d '{"plan":"PRO"}' | jq -r .plan)"
 
 printf '\nDone. Swagger UI: %s/swagger-ui.html\n' "$API"

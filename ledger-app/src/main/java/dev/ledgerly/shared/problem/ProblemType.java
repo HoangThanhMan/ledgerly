@@ -91,6 +91,30 @@ public enum ProblemType {
             "api-key-not-found",
             "API key not found",
             "This merchant has no API key with this id."),
+    PAYMENT_NOT_FOUND(
+            HttpStatus.NOT_FOUND,
+            "payment-not-found",
+            "Payment not found",
+            "No payment has this id, or the caller may not see it: only the customer who paid, the merchant paid"
+                    + " and platform operators may. The two cases get the same answer."),
+    PAYMENT_NOT_IN_REVIEW(
+            HttpStatus.CONFLICT,
+            "payment-not-in-review",
+            "Payment is not waiting for review",
+            "Only a payment in review can be approved or declined by an operator. This one was decided already, or"
+                    + " is still being screened."),
+    PAYMENT_NOT_CAPTURED(
+            HttpStatus.CONFLICT,
+            "payment-not-captured",
+            "Payment was not captured",
+            "Only a captured payment can be refunded. This one is still waiting for its decision, or was declined and"
+                    + " its money is already back in the wallet."),
+    REFUND_EXCEEDS_PAYMENT(
+            HttpStatus.UNPROCESSABLE_CONTENT,
+            "refund-exceeds-payment",
+            "Refund exceeds what is left of the payment",
+            "The refunds of a payment may not add up to more than its amount. No money moved. The rejection is"
+                    + " stored under the Idempotency-Key, so a new attempt needs a new key."),
     INSUFFICIENT_FUNDS(
             HttpStatus.UNPROCESSABLE_CONTENT,
             "insufficient-funds",
