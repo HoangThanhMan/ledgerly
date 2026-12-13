@@ -122,7 +122,7 @@ and after every load test, a set of SQL queries checks that the ledger still hol
 | `POST` | `/v1/auth/register`, `/v1/auth/login` | Sign up, sign in |
 | `POST`, `GET` | `/v1/wallets` | Open a wallet, list my wallets |
 | `GET` | `/v1/wallets/{id}`, `/v1/wallets/{id}/entries` | Balance and history |
-| `POST` | `/v1/admin/deposits` | Deposit demo money into one of my wallets |
+| `POST` | `/v1/admin/deposits` | Deposit into a wallet: operators into any, customers into their own where allowed |
 | `POST` | `/v1/transfers` | Send money to another wallet |
 | `GET` | `/v1/transfers/{id}` | One of my transfers |
 | `POST`, `GET` | `/v1/merchants` | Create a merchant, list my merchants |
@@ -218,7 +218,8 @@ ArchUnit, jqwik, k6, OpenTelemetry with Grafana, nginx, Docker Compose, GitHub A
 
 ## Limitations
 
-- Money is demo money only: there is no connection to a bank, and any user can deposit into their own wallets.
+- Money is demo money only: there is no connection to a bank. In development and the demo any user can deposit into
+  their own wallets; with `LEDGERLY_DEPOSITS_SELF_SERVICE=false` only operators can.
 - Only one currency (VND).
 - Payments are screened by a single rule, the merchant's plan limit; there are no fraud rules yet.
 - Payments publish no events, so merchants are not notified: they read a payment, or wait for it with `?wait=`.

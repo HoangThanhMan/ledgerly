@@ -25,18 +25,20 @@ tags:
 - description: Keys a merchant's servers call the API with. Only an OWNER manages
     them.
   name: API keys
-- description: "Put money into wallets from the system funding account. For development,\
-    \ tests and demos."
-  name: Deposits
 - description: "Create merchants, act for them, and manage their members."
   name: Merchants
+- description: "Put money into wallets from the system funding account: operators,\
+    \ and customers where the money is not real."
+  name: Deposits
 - description: Move money between two wallets.
   name: Transfers
 paths:
   /v1/admin/deposits:
     post:
       description: |-
-        Credits the wallet and debits the system funding account, which is allowed to go negative, in one database transaction. This is how wallets get money in development, tests and demos: no bank is involved. A user may deposit into their own wallets only: a wallet of someone else answers `wallet-not-found`, like one that does not exist.
+        Credits the wallet and debits the system funding account, which is allowed to go negative, in one database transaction. No bank is involved: this is how operators credit a wallet, and how wallets get money in development and in the demo.
+
+        An operator may deposit into any wallet. A customer may deposit into their own wallets only, and only where the server allows it (`ledgerly.deposits.self-service`, on in development and the demo): elsewhere a customer gets `forbidden`. A wallet of someone else answers `wallet-not-found`, like one that does not exist.
 
         The call needs an `Idempotency-Key`, with the same rules as a transfer: a retry with the same key returns the stored response with `Idempotent-Replayed: true` and credits nothing again. The response has no `Location`: a deposit cannot be read back on its own, it appears as an entry of the wallet.
       operationId: createDeposit
@@ -111,6 +113,23 @@ paths:
               schema:
                 $ref: "#/components/schemas/Problem"
           description: Authentication required
+        "403":
+          content:
+            application/problem+json:
+              examples:
+                forbidden:
+                  description: "The caller is signed in but may not do this: an API\
+                    \ key outside the endpoints meant for keys, a staff member where\
+                    \ only an owner may act, anyone but an operator changing a plan,\
+                    \ or a customer depositing where only operators may."
+                  summary: Not allowed
+                  value:
+                    status: 403
+                    title: Not allowed
+                    type: /problems/forbidden
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Not allowed
         "404":
           content:
             application/problem+json:
@@ -502,8 +521,8 @@ paths:
                 forbidden:
                   description: "The caller is signed in but may not do this: an API\
                     \ key outside the endpoints meant for keys, a staff member where\
-                    \ only an owner may act, or anyone but an operator changing a\
-                    \ plan."
+                    \ only an owner may act, anyone but an operator changing a plan,\
+                    \ or a customer depositing where only operators may."
                   summary: Not allowed
                   value:
                     status: 403
@@ -591,8 +610,8 @@ paths:
                 forbidden:
                   description: "The caller is signed in but may not do this: an API\
                     \ key outside the endpoints meant for keys, a staff member where\
-                    \ only an owner may act, or anyone but an operator changing a\
-                    \ plan."
+                    \ only an owner may act, anyone but an operator changing a plan,\
+                    \ or a customer depositing where only operators may."
                   summary: Not allowed
                   value:
                     status: 403
@@ -766,8 +785,8 @@ paths:
                 forbidden:
                   description: "The caller is signed in but may not do this: an API\
                     \ key outside the endpoints meant for keys, a staff member where\
-                    \ only an owner may act, or anyone but an operator changing a\
-                    \ plan."
+                    \ only an owner may act, anyone but an operator changing a plan,\
+                    \ or a customer depositing where only operators may."
                   summary: Not allowed
                   value:
                     status: 403
@@ -866,8 +885,8 @@ paths:
                 forbidden:
                   description: "The caller is signed in but may not do this: an API\
                     \ key outside the endpoints meant for keys, a staff member where\
-                    \ only an owner may act, or anyone but an operator changing a\
-                    \ plan."
+                    \ only an owner may act, anyone but an operator changing a plan,\
+                    \ or a customer depositing where only operators may."
                   summary: Not allowed
                   value:
                     status: 403
@@ -972,8 +991,8 @@ paths:
                 forbidden:
                   description: "The caller is signed in but may not do this: an API\
                     \ key outside the endpoints meant for keys, a staff member where\
-                    \ only an owner may act, or anyone but an operator changing a\
-                    \ plan."
+                    \ only an owner may act, anyone but an operator changing a plan,\
+                    \ or a customer depositing where only operators may."
                   summary: Not allowed
                   value:
                     status: 403
@@ -1076,8 +1095,8 @@ paths:
                 forbidden:
                   description: "The caller is signed in but may not do this: an API\
                     \ key outside the endpoints meant for keys, a staff member where\
-                    \ only an owner may act, or anyone but an operator changing a\
-                    \ plan."
+                    \ only an owner may act, anyone but an operator changing a plan,\
+                    \ or a customer depositing where only operators may."
                   summary: Not allowed
                   value:
                     status: 403
@@ -1190,8 +1209,8 @@ paths:
                 forbidden:
                   description: "The caller is signed in but may not do this: an API\
                     \ key outside the endpoints meant for keys, a staff member where\
-                    \ only an owner may act, or anyone but an operator changing a\
-                    \ plan."
+                    \ only an owner may act, anyone but an operator changing a plan,\
+                    \ or a customer depositing where only operators may."
                   summary: Not allowed
                   value:
                     status: 403
@@ -1295,8 +1314,8 @@ paths:
                 forbidden:
                   description: "The caller is signed in but may not do this: an API\
                     \ key outside the endpoints meant for keys, a staff member where\
-                    \ only an owner may act, or anyone but an operator changing a\
-                    \ plan."
+                    \ only an owner may act, anyone but an operator changing a plan,\
+                    \ or a customer depositing where only operators may."
                   summary: Not allowed
                   value:
                     status: 403
@@ -1429,8 +1448,8 @@ paths:
                 forbidden:
                   description: "The caller is signed in but may not do this: an API\
                     \ key outside the endpoints meant for keys, a staff member where\
-                    \ only an owner may act, or anyone but an operator changing a\
-                    \ plan."
+                    \ only an owner may act, anyone but an operator changing a plan,\
+                    \ or a customer depositing where only operators may."
                   summary: Not allowed
                   value:
                     status: 403
@@ -1563,8 +1582,8 @@ paths:
                 forbidden:
                   description: "The caller is signed in but may not do this: an API\
                     \ key outside the endpoints meant for keys, a staff member where\
-                    \ only an owner may act, or anyone but an operator changing a\
-                    \ plan."
+                    \ only an owner may act, anyone but an operator changing a plan,\
+                    \ or a customer depositing where only operators may."
                   summary: Not allowed
                   value:
                     status: 403
@@ -1887,8 +1906,8 @@ paths:
                 forbidden:
                   description: "The caller is signed in but may not do this: an API\
                     \ key outside the endpoints meant for keys, a staff member where\
-                    \ only an owner may act, or anyone but an operator changing a\
-                    \ plan."
+                    \ only an owner may act, anyone but an operator changing a plan,\
+                    \ or a customer depositing where only operators may."
                   summary: Not allowed
                   value:
                     status: 403
@@ -2029,8 +2048,8 @@ paths:
                 forbidden:
                   description: "The caller is signed in but may not do this: an API\
                     \ key outside the endpoints meant for keys, a staff member where\
-                    \ only an owner may act, or anyone but an operator changing a\
-                    \ plan."
+                    \ only an owner may act, anyone but an operator changing a plan,\
+                    \ or a customer depositing where only operators may."
                   summary: Not allowed
                   value:
                     status: 403
@@ -2234,8 +2253,8 @@ paths:
                 forbidden:
                   description: "The caller is signed in but may not do this: an API\
                     \ key outside the endpoints meant for keys, a staff member where\
-                    \ only an owner may act, or anyone but an operator changing a\
-                    \ plan."
+                    \ only an owner may act, anyone but an operator changing a plan,\
+                    \ or a customer depositing where only operators may."
                   summary: Not allowed
                   value:
                     status: 403

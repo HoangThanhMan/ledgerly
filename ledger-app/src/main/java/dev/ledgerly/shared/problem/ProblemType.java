@@ -57,7 +57,8 @@ public enum ProblemType {
             "forbidden",
             "Not allowed",
             "The caller is signed in but may not do this: an API key outside the endpoints meant for keys, a staff"
-                    + " member where only an owner may act, or anyone but an operator changing a plan."),
+                    + " member where only an owner may act, anyone but an operator changing a plan, or a customer"
+                    + " depositing where only operators may."),
     WRONG_MERCHANT(
             HttpStatus.FORBIDDEN,
             "wrong-merchant",

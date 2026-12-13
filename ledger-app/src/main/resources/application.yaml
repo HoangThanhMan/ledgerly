@@ -104,6 +104,11 @@ ledgerly:
     password:
       # Cost factor of the BCrypt password hashes: each step doubles the time to hash and to check a password.
       bcrypt-strength: 10
+  deposits:
+    # Whether customers may deposit into their own wallets (POST /v1/admin/deposits), creating money from nothing.
+    # On here because the money of development and of the demo is not real. Anywhere it is, set
+    # LEDGERLY_DEPOSITS_SELF_SERVICE=false: then only operators deposit.
+    self-service: true
   ledger:
     # How long a posting waits for the row locks on its accounts before it gives up with 503.
     lock-timeout: 2s

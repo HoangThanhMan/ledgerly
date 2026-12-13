@@ -40,7 +40,8 @@ Ledgerly is a wallet API again: the event ticketing that grew on top of the wall
 ### Changed
 
 - Every user has one role, `CUSTOMER` or `OPS` (an operator)
-- A deposit can only go into one of the caller's own wallets
+- A deposit can only go into one of the caller's own wallets, unless the caller is an operator, who may deposit
+  into any wallet. With `ledgerly.deposits.self-service=false` only operators may deposit
 - Notifications are a module of `ledger-app`, run by the worker, and their tables are in the `ledger` database
 - The application logs in to PostgreSQL as `ledgerly_app`, with a password of its own
   (`SPRING_DATASOURCE_PASSWORD`), instead of logging in as the owner and switching role: a session could switch
