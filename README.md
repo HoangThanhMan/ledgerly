@@ -101,7 +101,8 @@ sequenceDiagram
 - **Safe retries.** Every request that moves money carries an `Idempotency-Key`. Sending it again returns the first
   result instead of moving money twice.
 - **No lost events.** Each transfer writes exactly one event in its own transaction, published to Kafka afterwards
-  (transactional outbox).
+  (transactional outbox). An event Kafka refuses for good, such as one too large for the broker, is parked with the
+  reason and counted in a metric, instead of holding back every event behind it.
 - **No duplicate notifications.** The worker remembers which events it has already handled.
 - **Private wallets.** Users can only see and spend from their own wallets.
 - **Merchants stay apart.** The application connects to PostgreSQL as a role that row-level security applies to, and

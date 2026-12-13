@@ -182,7 +182,28 @@ class OutboxEventRepositoryIT extends AbstractIntegrationTest {
                 .query(String.class)
                 .single();
 
-        assertThat(definition).contains("(created_at, id)").contains("WHERE (published_at IS NULL)");
+        assertThat(definition)
+                .contains("(created_at, id)")
+                .contains("WHERE ((published_at IS NULL) AND (parked_at IS NULL))");
+    }
+
+    @Test
+    void parkedEventIsNeitherPolledNorPending() {
+        UUID parked = insert();
+        UUID waiting = insert();
+
+        events.park(parked, "RecordTooLargeException: too large");
+
+        assertThat(inTransaction(() -> events.lockNextBatch(1_000)))
+                .extracting(OutboxRow::id)
+                .contains(waiting)
+                .doesNotContain(parked);
+        assertThat(jdbc.sql("SELECT count(*) FROM outbox_events WHERE id = :id AND parked_at IS NOT NULL")
+                        .param("id", parked)
+                        .query(Integer.class)
+                        .single())
+                .isEqualTo(1);
+        assertThat(events.countParked()).isPositive();
     }
 
     private UUID insert() {

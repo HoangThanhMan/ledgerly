@@ -25,5 +25,8 @@ class OutboxMetrics {
                         repository -> repository.oldestPendingAge().toMillis())
                 .description("How long the oldest unpublished event has been waiting")
                 .register(meters);
+        Gauge.builder("ledgerly.outbox.parked", events, OutboxEventRepository::countParked)
+                .description("Events Kafka refused for good, set aside until someone looks at them")
+                .register(meters);
     }
 }
