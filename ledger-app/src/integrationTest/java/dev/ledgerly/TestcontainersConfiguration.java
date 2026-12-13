@@ -27,10 +27,17 @@ import org.testcontainers.utility.DockerImageName;
 @TestConfiguration(proxyBeanMethods = false)
 class TestcontainersConfiguration {
 
-    /** The owner of the tables, as in application.yaml: the migrations connect with it. */
+    /**
+     * The owner of the tables, as in application.yaml: the migrations connect with it.
+     *
+     * <p>Every Spring context keeps its own pool open until the JVM exits, and the application's role is no superuser,
+     * so it cannot use the slots PostgreSQL keeps for superusers: the default of 100 connections runs out after about
+     * ten contexts. fsync stays off, as in the container's default command.
+     */
     static final PostgreSQLContainer POSTGRES = new PostgreSQLContainer(DockerImageName.parse("postgres:18-alpine"))
             .withUsername("ledgerly")
-            .withPassword("ledgerly");
+            .withPassword("ledgerly")
+            .withCommand("postgres", "-c", "fsync=off", "-c", "max_connections=300");
 
     static final KafkaContainer KAFKA = new KafkaContainer(DockerImageName.parse("apache/kafka:4.3.1"));
 
