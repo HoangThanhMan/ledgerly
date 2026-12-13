@@ -119,18 +119,27 @@ public class PaymentRepository {
      * @throws org.springframework.dao.CannotAcquireLockException if another transaction holds the payment for longer
      */
     public Optional<Locked> lockIn(UUID id, PaymentStatus expected) {
-        return RowLocks.lockWithin(
-                jdbc,
-                lockTimeout,
-                "payment " + id,
-                () -> jdbc.sql("SELECT " + COLUMNS
-                                + ", coalesce(CASE status WHEN 'PENDING_RISK' THEN risk_deadline"
-                                + " WHEN 'IN_REVIEW' THEN review_deadline END < now(), false) AS overdue"
-                                + " FROM payments WHERE id = :id AND status = :status FOR NO KEY UPDATE")
-                        .param("id", id)
-                        .param("status", expected.name())
-                        .query((rs, row) -> new Locked(toRow(rs, row), rs.getBoolean("overdue")))
-                        .optional());
+        return RowLocks.lockWithin(jdbc, lockTimeout, "payment " + id, () -> lock(id, expected, ""));
+    }
+
+    /**
+     * Like {@link #lockIn}, but does not wait: a payment another transaction holds is passed over, as if it were in
+     * another status. For background jobs, which come back to it in their next round, while whoever holds it is
+     * likely deciding it already.
+     */
+    public Optional<Locked> lockInUnlessBusy(UUID id, PaymentStatus expected) {
+        return lock(id, expected, " SKIP LOCKED");
+    }
+
+    private Optional<Locked> lock(UUID id, PaymentStatus expected, String waitPolicy) {
+        return jdbc.sql("SELECT " + COLUMNS
+                        + ", coalesce(CASE status WHEN 'PENDING_RISK' THEN risk_deadline"
+                        + " WHEN 'IN_REVIEW' THEN review_deadline END < now(), false) AS overdue"
+                        + " FROM payments WHERE id = :id AND status = :status FOR NO KEY UPDATE" + waitPolicy)
+                .param("id", id)
+                .param("status", expected.name())
+                .query((rs, row) -> new Locked(toRow(rs, row), rs.getBoolean("overdue")))
+                .optional();
     }
 
     /** Marks a payment that {@link #lockIn} locked as captured. */

@@ -62,10 +62,28 @@ public class PaymentDecisions {
      */
     @Transactional
     public boolean apply(UUID paymentId, PaymentStatus expected, Decision decision) {
+        requireValid(expected, decision);
+        return decide(payments.lockIn(paymentId, expected), expected, decision);
+    }
+
+    /**
+     * Like {@link #apply}, but passes over a payment another transaction holds instead of waiting for it, and
+     * returns false. For the background jobs: several workers screening the same queue never queue up behind each
+     * other, nor behind an operator's review; the payment is picked up in a later round if it is still waiting.
+     */
+    @Transactional
+    public boolean applyUnlessBusy(UUID paymentId, PaymentStatus expected, Decision decision) {
+        requireValid(expected, decision);
+        return decide(payments.lockInUnlessBusy(paymentId, expected), expected, decision);
+    }
+
+    private static void requireValid(PaymentStatus expected, Decision decision) {
         if (decision instanceof Decision.Review && expected != PaymentStatus.PENDING_RISK) {
             throw new IllegalArgumentException("only a payment being screened can go to review, not one " + expected);
         }
-        Optional<PaymentRepository.Locked> locked = payments.lockIn(paymentId, expected);
+    }
+
+    private boolean decide(Optional<PaymentRepository.Locked> locked, PaymentStatus expected, Decision decision) {
         if (locked.isEmpty()) {
             return false;
         }
@@ -81,7 +99,7 @@ public class PaymentDecisions {
             }
             case Decision.Decline decline -> decline(payment, expected, decline.reason());
             case Decision.Review review -> {
-                payments.markInReview(paymentId, Instant.now().plus(reviewTimeout));
+                payments.markInReview(payment.id(), Instant.now().plus(reviewTimeout));
                 record(payment, expected, PaymentStatus.IN_REVIEW);
             }
         }

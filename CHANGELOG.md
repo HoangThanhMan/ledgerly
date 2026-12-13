@@ -50,6 +50,8 @@ Ledgerly is a wallet API again: the event ticketing that grew on top of the wall
   back with `RESET ROLE` and bypass row-level security. Flyway still runs as the owner
 - Signing up answers 202 without a body whether or not the email was registered before, so the API no longer tells
   which emails are registered; `email-taken` is gone
+- Screening reads the plans of a batch's merchants in one query, and the payment jobs pass over a payment another
+  worker or an operator holds instead of waiting for it
 - Deciding or refunding a payment waits at most `ledgerly.payments.lock-timeout` (2 s) for the payment's row, then
   answers 503 with `Retry-After`, as postings already did for accounts
 

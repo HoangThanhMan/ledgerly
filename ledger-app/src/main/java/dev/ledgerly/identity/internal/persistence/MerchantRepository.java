@@ -5,6 +5,7 @@ import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.time.Instant;
 import java.time.OffsetDateTime;
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -47,6 +48,17 @@ public class MerchantRepository {
                 .param("id", id)
                 .query(MerchantRepository::merchant)
                 .optional();
+    }
+
+    /** The merchants with these ids, in no particular order. */
+    public List<MerchantRow> findAll(Collection<UUID> ids) {
+        if (ids.isEmpty()) {
+            return List.of();
+        }
+        return jdbc.sql("SELECT " + COLUMNS + " FROM merchants m WHERE m.id IN (:ids)")
+                .param("ids", ids)
+                .query(MerchantRepository::merchant)
+                .list();
     }
 
     public Optional<MerchantRow> updatePlan(UUID id, String plan) {

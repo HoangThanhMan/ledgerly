@@ -103,7 +103,7 @@ class PaymentLockTimeoutIT extends AbstractIntegrationTest {
         assertThat(paymentAs(asCustomer, payment)).containsEntry("status", "CAPTURED");
     }
 
-    /** The worker gives up on the locked payment, and decides it in a later round. */
+    /** The worker passes over the locked payment without waiting for it, and decides it in a later round. */
     @Test
     void screeningSkipsAPaymentThatStaysLocked() throws Exception {
         // Other tests leave payments waiting. Screen them first, so this one is in the next batch.
@@ -113,7 +113,8 @@ class PaymentLockTimeoutIT extends AbstractIntegrationTest {
         try (Connection holder = lockedPayment(payment)) {
             Timed<Integer> screening = timed(jobs::screenPending);
 
-            assertThat(screening.took()).isLessThan(Duration.ofSeconds(5));
+            // Less than the lock timeout: the worker did not wait for the lock at all.
+            assertThat(screening.took()).isLessThan(Duration.ofSeconds(1));
             assertThat(paymentAs(asCustomer, payment)).containsEntry("status", "PENDING_RISK");
             holder.rollback();
         }

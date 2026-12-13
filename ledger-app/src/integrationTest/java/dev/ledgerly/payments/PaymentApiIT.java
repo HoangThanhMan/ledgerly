@@ -107,6 +107,26 @@ class PaymentApiIT extends AbstractIntegrationTest {
     }
 
     @Test
+    void eachPaymentIsScreenedAgainstItsOwnMerchantsPlan() {
+        UUID proMerchant = MerchantDriver.create(client, AuthDriver.register(client), "Big Shop");
+        asOps().put()
+                .uri("/v1/merchants/{id}/plan", proMerchant)
+                .contentType(MediaType.APPLICATION_JSON)
+                .body(Map.of("plan", "PRO"))
+                .exchange()
+                .expectStatus()
+                .isOk();
+        UUID wallet = wallets.openWalletWith(10_000_000);
+        UUID toFree = idOf(pay(UUID.randomUUID().toString(), merchant, wallet, LARGE));
+        UUID toPro = idOf(pay(UUID.randomUUID().toString(), proMerchant, wallet, LARGE));
+
+        jobs.screenPending();
+
+        assertThat(get(asCustomer, toFree)).containsEntry("status", "IN_REVIEW");
+        assertThat(get(asCustomer, toPro)).containsEntry("status", "CAPTURED");
+    }
+
+    @Test
     void paymentOverThePlanLimitWaitsForAnOperator() {
         UUID wallet = wallets.openWalletWith(5_000_000);
         UUID payment = idOf(pay(UUID.randomUUID().toString(), wallet, LARGE));
