@@ -44,6 +44,9 @@ the same requests for VS Code's REST Client. To stop everything: `docker compose
   captured for the merchant or given back. Payments over the merchant's plan limit wait for an operator; an
   undecided payment is declined after its deadline, never let through.
 - **Refunds:** the merchant gives money back on a captured payment, in parts, never more than was paid.
+- **Rate limits:** each merchant gets the request quota of its plan (FREE: 60 a minute, bursts of 20), shared by all
+  its API keys and by every api instance; each signed-in user gets a quota of their own. Over it, a request gets
+  `429` with `Retry-After`. If Redis is down or hangs, requests go through unlimited rather than fail.
 - **Assistant:** a chat assistant answers questions about your wallets. It can only read.
 
 ## Architecture
@@ -206,7 +209,7 @@ signed-in user. To use another model, change `LLM_BASE_URL`, `LLM_MODEL` and `LL
 
 ## Tech stack
 
-Java 25, Spring Boot 4, Python with FastAPI, PostgreSQL, Kafka, Spring Security with JWT, JUnit 5, Testcontainers,
+Java 25, Spring Boot 4, Python with FastAPI, PostgreSQL, Kafka, Redis with Resilience4j, Spring Security with JWT, JUnit 5, Testcontainers,
 ArchUnit, jqwik, k6, OpenTelemetry with Grafana, nginx, Docker Compose, GitHub Actions.
 
 ## Project layout
@@ -228,6 +231,8 @@ ArchUnit, jqwik, k6, OpenTelemetry with Grafana, nginx, Docker Compose, GitHub A
 - Payments are screened by a single rule, the merchant's plan limit; there are no fraud rules yet.
 - Payments publish no events, so merchants are not notified: they read a payment, or wait for it with `?wait=`.
 - Row-level security covers API keys only. Who may see a payment or refund it is checked by the application.
+- While Redis is unreachable there is no request rate limit at all, by design; `ledgerly.ratelimit.bypassed` counts
+  the requests let through. Requests without a token or key (signing up and in) are limited only by nginx, per client.
 - Not deployed anywhere; it runs locally with Docker Compose.
 
 ## Author
