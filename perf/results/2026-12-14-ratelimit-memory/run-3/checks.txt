@@ -1,0 +1,8 @@
+store: memory
+redis paused from 10 s to 40 s: no
+k6 exit code: 0
+started: 1797226826.539602776
+memory stall during k6: 4 ms
+cpu stall during k6: 105 ms
+io stall during k6: 153 ms
+swap used before and after: 3973 MB, 3969 MB

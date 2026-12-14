@@ -6,6 +6,11 @@ spring:
   kafka:
     bootstrap-servers: kafka:19092
 
+ledgerly:
+  ratelimit:
+    redis:
+      url: redis://redis:6379
+
 ---
 # Together with the observability profile: the collector is the lgtm service.
 spring:

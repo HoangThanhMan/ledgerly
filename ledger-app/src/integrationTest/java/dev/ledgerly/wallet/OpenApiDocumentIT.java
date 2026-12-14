@@ -10,6 +10,7 @@ import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Locale;
@@ -256,8 +257,11 @@ class OpenApiDocumentIT extends AbstractIntegrationTest {
     void everyProblemTypeOfTheApplicationAppearsInTheDocument() {
         DocumentContext document = JsonPath.parse(get("/v3/api-docs"));
 
-        List<String> documented =
-                document.read("$.paths.*.*.responses.*.content['application/problem+json']" + ".examples.*.value.type");
+        List<String> documented = new ArrayList<>(document.read(
+                "$.paths.*.*.responses.*.content['application/problem+json']" + ".examples.*.value.type"));
+        // Responses that operations share, such as the 429 of the rate limits, are referred to from the paths.
+        documented.addAll(
+                document.read("$.components.responses.*.content['application/problem+json'].examples.*.value.type"));
 
         assertThat(new TreeSet<>(documented))
                 .containsExactlyElementsOf(new TreeSet<>(Arrays.stream(ProblemType.values())

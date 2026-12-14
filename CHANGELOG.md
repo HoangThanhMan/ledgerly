@@ -36,6 +36,14 @@ Ledgerly is a wallet API again: the event ticketing that grew on top of the wall
   reason, and goes on with the events behind it; `ledgerly.outbox.parked` counts the parked events
 - `GET /v1/payments` lists the payments of the merchant the caller acts for, newest first, page by page, optionally
   in one status; `GET /v1/payments/{id}/refunds` lists the refunds of a payment to whoever may read it
+- Request rate limits in the api role: a token bucket in Redis per merchant (for requests with its API keys, all keys
+  sharing the plan's quota) and per user (for requests with an access token), so every api instance draws from the
+  same bucket. Over the quota a request gets `429 rate-limited` with `Retry-After`, and limited responses carry
+  `RateLimit-Limit`, `RateLimit-Remaining` and `RateLimit-Reset`. A refused request does not use up its
+  `Idempotency-Key`. Quotas are set per plan in `ledgerly.ratelimit`. If Redis fails or hangs, requests go through
+  unlimited after at most 200 ms, and once a circuit breaker opens without asking Redis at all;
+  `ledgerly.ratelimit.bypassed` counts them. Redis is not part of the health check. Compose runs Redis, with a
+  password on the server
 - The worker deletes outbox events published more than 7 days ago and forgets handled events after 14 days, longer
   than Kafka keeps them, so neither table grows forever. Notifications are kept
 
@@ -110,6 +118,8 @@ The first release: wallets, deposits and transfers on a double-entry ledger, saf
 
 ### Fixed
 
+- The image could not start in a container of 512 MB once its startup cache held more than about 5.6 MB of objects:
+  the initial heap was too small to load them. It now starts with a 64 MB heap
 - A deposit or transfer that would overflow a 64-bit balance is rejected with `422 balance-limit-exceeded` instead of answering `500`
 - A failed send to Kafka no longer writes the record, with its wallets and amounts, to the log
 

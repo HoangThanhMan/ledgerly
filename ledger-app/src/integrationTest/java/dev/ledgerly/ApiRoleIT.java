@@ -2,6 +2,7 @@ package dev.ledgerly;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import dev.ledgerly.ratelimit.internal.web.RateLimitFilter;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.resttestclient.autoconfigure.AutoConfigureRestTestClient;
@@ -38,6 +39,7 @@ class ApiRoleIT {
                         "RootRedirectController",
                         "TransferController",
                         "WalletController");
+        assertThat(context.getBeansOfType(RateLimitFilter.class)).hasSize(1);
         assertThat(RoleBeans.kafkaListeners(context)).isZero();
         assertThat(RoleBeans.scheduledTasks(context)).isEmpty();
     }

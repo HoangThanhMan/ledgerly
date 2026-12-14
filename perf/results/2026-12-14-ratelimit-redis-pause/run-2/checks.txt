@@ -1,0 +1,8 @@
+store: redis
+redis paused from 10 s to 40 s: yes
+k6 exit code: 0
+started: 1797228123.254720412
+memory stall during k6: 41 ms
+cpu stall during k6: 112 ms
+io stall during k6: 989 ms
+swap used before and after: 4088 MB, 3903 MB

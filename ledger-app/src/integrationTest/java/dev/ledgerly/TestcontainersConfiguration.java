@@ -4,6 +4,7 @@ import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.boot.testcontainers.service.connection.ServiceConnection;
 import org.springframework.context.annotation.Bean;
 import org.springframework.test.context.DynamicPropertyRegistrar;
+import org.testcontainers.containers.GenericContainer;
 import org.testcontainers.kafka.KafkaContainer;
 import org.testcontainers.postgresql.PostgreSQLContainer;
 import org.testcontainers.utility.DockerImageName;
@@ -19,13 +20,15 @@ import org.testcontainers.utility.DockerImageName;
  * has a destroy method of its own. The other contexts would be left connected to containers that are gone, so
  * tests must not close their context ({@code @DirtiesContext}).
  *
+ * <p>Redis is no bean: it is reached through {@code ledgerly.ratelimit.redis.url}, and nothing closes it.
+ *
  * <p>Only the address of PostgreSQL comes from its container. The users are those of application.yaml, as in every
  * other environment: the application logs in as {@code ledgerly_app}, Flyway as the owner of the tables. A service
  * connection would log the application in as the container's user, a superuser that row-level security does not
  * hold back.
  */
 @TestConfiguration(proxyBeanMethods = false)
-class TestcontainersConfiguration {
+public class TestcontainersConfiguration {
 
     /**
      * The owner of the tables, as in application.yaml: the migrations connect with it.
@@ -41,6 +44,16 @@ class TestcontainersConfiguration {
 
     static final KafkaContainer KAFKA = new KafkaContainer(DockerImageName.parse("apache/kafka:4.3.1"));
 
+    /** The rate limits' buckets. Public for the tests that pause it, which must unpause it before they end. */
+    public static final GenericContainer<?> REDIS =
+            new GenericContainer<>(DockerImageName.parse("redis:8-alpine")).withExposedPorts(6379);
+
+    /** Where {@link #REDIS} is, started if it is not yet. */
+    public static String redisUrl() {
+        REDIS.start();
+        return "redis://" + REDIS.getHost() + ":" + REDIS.getMappedPort(6379);
+    }
+
     @Bean(destroyMethod = "")
     PostgreSQLContainer postgresContainer() {
         return POSTGRES;
@@ -49,6 +62,11 @@ class TestcontainersConfiguration {
     @Bean
     DynamicPropertyRegistrar postgresAddress(PostgreSQLContainer postgres) {
         return registry -> registry.add("spring.datasource.url", postgres::getJdbcUrl);
+    }
+
+    @Bean
+    DynamicPropertyRegistrar redisAddress() {
+        return registry -> registry.add("ledgerly.ratelimit.redis.url", TestcontainersConfiguration::redisUrl);
     }
 
     @Bean(destroyMethod = "")

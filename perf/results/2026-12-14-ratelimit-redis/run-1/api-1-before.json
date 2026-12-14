@@ -1,0 +1,17 @@
+{
+  "ledgerly.ratelimit.check.percentile?tag=phi:0.99": {"availableTags":[],"baseUnit":"seconds","measurements":[{"statistic":"VALUE","value":1.9968E-5}],"name":"ledgerly.ratelimit.check.percentile"}
+,
+  "ledgerly.ratelimit.check": {"availableTags":[],"baseUnit":"seconds","description":"Time the rate limit filter takes to decide, the store included","measurements":[{"statistic":"COUNT","value":87.0},{"statistic":"TOTAL_TIME","value":0.001708252},{"statistic":"MAX","value":7.20402E-4}],"name":"ledgerly.ratelimit.check"}
+,
+  "ledgerly.ratelimit.requests?tag=outcome:allowed": {"availableTags":[],"description":"Requests the rate limit decided on","measurements":[{"statistic":"COUNT","value":0.0}],"name":"ledgerly.ratelimit.requests"}
+,
+  "ledgerly.ratelimit.requests?tag=outcome:limited": {"availableTags":[],"description":"Requests the rate limit decided on","measurements":[{"statistic":"COUNT","value":0.0}],"name":"ledgerly.ratelimit.requests"}
+,
+  "ledgerly.ratelimit.bypassed?tag=reason:timeout": {"availableTags":[],"description":"Requests let through without a rate limit decision","measurements":[{"statistic":"COUNT","value":0.0}],"name":"ledgerly.ratelimit.bypassed"}
+,
+  "ledgerly.ratelimit.bypassed?tag=reason:error": {"availableTags":[],"description":"Requests let through without a rate limit decision","measurements":[{"statistic":"COUNT","value":0.0}],"name":"ledgerly.ratelimit.bypassed"}
+,
+  "ledgerly.ratelimit.bypassed?tag=reason:circuit_open": {"availableTags":[],"description":"Requests let through without a rate limit decision","measurements":[{"statistic":"COUNT","value":0.0}],"name":"ledgerly.ratelimit.bypassed"}
+,
+  "ledgerly.ratelimit.circuit.state": {"availableTags":[],"description":"Circuit in front of the rate limit store: 0 closed, 1 trial calls, 2 open","measurements":[{"statistic":"VALUE","value":0.0}],"name":"ledgerly.ratelimit.circuit.state"}
+}

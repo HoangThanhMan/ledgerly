@@ -144,6 +144,15 @@ public enum ProblemType {
             "unsupported-currency",
             "Currency is not supported",
             "Wallets cannot be opened in this currency. Only VND is supported."),
+    RATE_LIMITED(
+            HttpStatus.TOO_MANY_REQUESTS,
+            "rate-limited",
+            "Too many requests",
+            "The merchant (for a request with an API key) or the user (for a request with an access token) sent more"
+                    + " requests than its quota allows. Nothing was done, and an Idempotency-Key sent with the request"
+                    + " was not used up. Wait for the time in Retry-After, then send the request again. Responses to"
+                    + " limited requests carry RateLimit-Limit (the most requests at once), RateLimit-Remaining and"
+                    + " RateLimit-Reset (seconds until the full quota is back)."),
     INTERNAL_ERROR(
             HttpStatus.INTERNAL_SERVER_ERROR,
             "internal-error",

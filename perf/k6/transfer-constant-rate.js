@@ -7,6 +7,10 @@
 // WALLETS (1000), RUN_ID (a string that makes this run's idempotency keys unique, at most 22 characters:
 // the longest key is RUN_ID, "-seed-" and a wallet id, and a key may be 64 characters long).
 //
+// One user sends every request, far more than the default quota of a user. Run the api with the user quota raised,
+// for example LEDGERLY_RATELIMIT_USERS_LIMIT=100000, LEDGERLY_RATELIMIT_USERS_PER=1s and
+// LEDGERLY_RATELIMIT_USERS_BURST=100000, or most requests are answered 429.
+//
 // The executor is open-loop: requests are started on schedule whether or not earlier ones have returned. A
 // closed-loop generator waits for each response and so sends fewer requests exactly when the server is slow,
 // which hides the slowness (coordinated omission).

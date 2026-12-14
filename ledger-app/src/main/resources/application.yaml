@@ -70,6 +70,10 @@ management:
         http.server.requests: true
         ledgerly.posting.lock.wait: true
         jdbc.query: true
+        ledgerly.ratelimit.check: true
+      percentiles:
+        # Also computed in the instance, so /actuator/metrics shows it without a Prometheus.
+        ledgerly.ratelimit.check: 0.99
 
 jdbc:
   # One span per SQL statement. No spans for connections and result sets, and never the parameter values.
@@ -118,6 +122,43 @@ ledgerly:
   payments:
     # How long deciding or refunding a payment waits for the lock on the payment's row before it gives up with 503.
     lock-timeout: 2s
+  ratelimit:
+    # Where the token buckets are kept: redis, shared by every api instance, or memory, where each instance counts
+    # on its own and N instances let through N times the quota. memory is only for measuring that difference.
+    store: redis
+    redis:
+      url: redis://localhost:6379
+      # Empty when Redis has no password. Set LEDGERLY_RATELIMIT_REDIS_PASSWORD where it has one.
+      password: ""
+      # How long a command (or connecting) may take. Past it the request goes through unlimited: a limit never
+      # blocks a request because Redis is slow or down.
+      timeout: 200ms
+    circuit-breaker:
+      # Once this share of the last calls to Redis failed, requests go through without asking Redis ...
+      failure-rate-percent: 50
+      window: 20
+      minimum-calls: 10
+      # ... for this long. Then a few trial calls decide whether Redis is back.
+      open-for: 5s
+      trial-calls: 3
+    # Requests made with a merchant's API keys share the merchant's quota, by plan: on average limit per per,
+    # and up to burst at once.
+    plans:
+      free:
+        limit: 60
+        per: 1m
+        burst: 20
+      pro:
+        limit: 600
+        per: 1m
+        burst: 100
+    # Requests made with an access token: each user's quota.
+    users:
+      limit: 60
+      per: 1m
+      burst: 20
+    # How long an api instance keeps a merchant's plan before reading it again: a change of plan takes this long.
+    plan-cache-ttl: 30s
   idempotency:
     # How long the request that claimed a key may hold it. After that a retry with the same key takes it over.
     lease: 30s

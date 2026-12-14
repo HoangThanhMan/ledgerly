@@ -2,6 +2,7 @@ package dev.ledgerly;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import dev.ledgerly.ratelimit.internal.web.RateLimitFilter;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.resttestclient.autoconfigure.AutoConfigureRestTestClient;
@@ -36,6 +37,7 @@ class WorkerRoleIT {
     @Test
     void hasTheListenerAndTheJobsAndNoController() {
         assertThat(RoleBeans.controllers(context)).isEmpty();
+        assertThat(context.getBeansOfType(RateLimitFilter.class)).isEmpty();
         assertThat(RoleBeans.kafkaListeners(context)).isEqualTo(1);
         assertThat(RoleBeans.scheduledTasks(context))
                 .containsExactly(
