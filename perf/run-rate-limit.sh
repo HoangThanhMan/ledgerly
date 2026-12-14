@@ -54,10 +54,11 @@ instance_metrics() {
   echo "}"
 }
 
+# k6_run <duration> <run id> [k6 options]
 k6_run() {
   docker run --rm --network host --user "$(id -u):$(id -g)" -v "$PWD/perf:/perf:ro" -v "$WORK:/out" \
-    -e RATE="$RATE" -e WARMUP=0s -e DURATION="$1" -e RUN_ID="$2" "${@:3}" \
-    "$K6_IMAGE" run --no-usage-report --quiet /perf/k6/merchant-rate-limit.js
+    -e RATE="$RATE" -e WARMUP=0s -e DURATION="$1" -e RUN_ID="$2" \
+    "$K6_IMAGE" run --no-usage-report --quiet "${@:3}" /perf/k6/merchant-rate-limit.js
 }
 
 for run in $(seq 1 "$RUNS"); do
@@ -90,6 +91,8 @@ for run in $(seq 1 "$RUNS"); do
   for i in 1 2; do instance_metrics "$i" > "$R/api-$i-after.json"; done
   cp "$WORK/summary-$run.json" "$R/summary.json" 2>/dev/null || echo "k6 wrote no summary, exit $k6_exit" >&2
   {
+    echo "store: $STORE"
+    echo "redis paused from 10 s to 40 s: $([ "$PAUSE" = 1 ] && echo yes || echo no)"
     echo "k6 exit code: $k6_exit"
     echo "started: $start"
     echo "memory stall during k6: $(( ($(stall_us memory) - memory_before) / 1000 )) ms"
