@@ -25,7 +25,8 @@
   starts with a full bucket.
 - Store: `redis` (the default): both `api` instances share one bucket per merchant.
 
-Files of each run: `k6-summary.txt` and `summary.json` (k6), `k6-warmup.txt`, `requests.csv.gz` (one line per
+Files of each run: `k6-summary.txt` and `summary.json` (k6; `setup_data`, which held the merchant's API key, was
+removed from `summary.json` after the runs, and the keys were revoked), `k6-warmup.txt`, `requests.csv.gz` (one line per
 measured request: Unix time, status, duration in ms), `api-N-before.json` and `api-N-after.json` (the limit's metrics
 read from each instance's actuator before and after the run), `checks.txt` (store, pause, k6 exit code, pressure
 stalls, swap) and `result.json` (`perf/rate-limit/analyze.py`). `python3 perf/rate-limit/report.py <dir>` prints

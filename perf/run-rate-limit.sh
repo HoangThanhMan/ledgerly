@@ -89,7 +89,10 @@ for run in $(seq 1 "$RUNS"); do
   wait "$k6_pid"
   k6_exit=$?
   for i in 1 2; do instance_metrics "$i" > "$R/api-$i-after.json"; done
-  cp "$WORK/summary-$run.json" "$R/summary.json" 2>/dev/null || echo "k6 wrote no summary, exit $k6_exit" >&2
+  # The summary carries setup()'s return value, the merchant's API key among it: leave that out.
+  python3 -I -c 'import json, sys; s = json.load(open(sys.argv[1])); s.pop("setup_data", None)
+json.dump(s, open(sys.argv[2], "w"), indent=4)' "$WORK/summary-$run.json" "$R/summary.json" 2>/dev/null \
+    || echo "k6 wrote no summary, exit $k6_exit" >&2
   {
     echo "store: $STORE"
     echo "redis paused from 10 s to 40 s: $([ "$PAUSE" = 1 ] && echo yes || echo no)"

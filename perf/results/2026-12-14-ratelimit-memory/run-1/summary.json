@@ -166,9 +166,6 @@
             "max": 3
         }
     },
-    "setup_data": {
-        "key": "ldg_c7sgrsih_gyqcOsM9bXHNMdPbXgVdaCYEYjitqJBDz1i6jfq7jlg"
-    },
     "root_group": {
         "groups": {},
         "checks": {},
