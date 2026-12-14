@@ -1,0 +1,16 @@
+Integration tests of the rate limit, from the Gradle test reports of one full build (./gradlew build).
+Lines after "printed:" are the tests' own output, unchanged.
+
+dev.ledgerly.ratelimit.RedisOutageIT: 2 tests, 0 failures, 0 errors, started 2026-12-14T05:15:57.519Z
+  afterRedisDiesAndComesBackTheLimitAppliesAgain() (2.311 s)
+  whileRedisHangsRequestsGoThroughAndOnceTheCircuitIsOpenWithoutWaiting() (2.103 s)
+  printed: Filter time, ms. Redis answering: p50 0.167, p99 0.607, max 5.152. Redis paused, circuit opening: [201.0, 201.0, 201.0, 201.0, 201.0, 201.0, 201.0, 201.0, 201.0, 201.0, 0.0, 0.0]. Circuit open: p50 0.008, p99 0.052, max 5.028
+
+dev.ledgerly.ratelimit.SharedBucketIT: 5 tests, 0 failures, 0 errors, started 2026-12-14T05:16:02.371Z
+  twoInstancesSharingRedisLetThroughOnlyTheQuota() (3.015 s)
+  twoInstancesCountingInMemoryLetThroughTwiceTheQuota() (3.016 s)
+  refillsWithTheTimeOfRedis() (0.166 s)
+  aNewBucketLetsExactlyItsBurstThroughAndSaysWhenToRetry() (0.006 s)
+  everyBucketHasATimeToLive() (0.009 s)
+  printed: Redis: 199 of 102482 requests let through in 3000 ms, the quota allows at most 201
+  printed: Memory: 398 of 134439 requests let through in 3010 ms, the quota allows at most 201

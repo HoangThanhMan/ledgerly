@@ -1,0 +1,45 @@
+
+
+  █ THRESHOLDS 
+
+    dropped_iterations
+    ✓ 'count==0' count=0
+
+    http_req_duration{phase:measure,status:200}
+    ✓ 'max>=0' max=0s
+
+    http_req_duration{phase:measure,status:429}
+    ✓ 'max>=0' max=0s
+
+    http_req_failed{phase:measure}
+    ✓ 'rate<0.001' rate=0.00%
+
+    http_reqs{phase:measure,status:200}
+    ✓ 'count>=0' count=0
+
+    http_reqs{phase:measure,status:429}
+    ✓ 'count>=0' count=0
+
+
+  █ TOTAL RESULTS 
+
+    HTTP
+    http_req_duration................: avg=284.58µs min=284.58µs med=284.58µs p(90)=284.58µs p(95)=284.58µs p(99)=284.58µs max=284.58µs
+      { phase:measure,status:200 }...: avg=0s       min=0s       med=0s       p(90)=0s       p(95)=0s       p(99)=0s       max=0s      
+      { phase:measure,status:429 }...: avg=0s       min=0s       med=0s       p(90)=0s       p(95)=0s       p(99)=0s       max=0s      
+    http_req_failed..................: 100.00% 1 out of 1
+      { phase:measure }..............: 0.00%   0 out of 0
+    http_reqs........................: 1       678.889391/s
+      { phase:measure,status:200 }...: 0       0/s
+      { phase:measure,status:429 }...: 0       0/s
+
+    EXECUTION
+    dropped_iterations...............: 0       0/s
+
+    NETWORK
+    data_received....................: 314 B   213 kB/s
+    data_sent........................: 228 B   155 kB/s
+
+
+
+time="2026-12-14T05:41:36Z" level=error msg="test aborted: POST /v1/auth/register answered 502: <html>\r\n<head><title>502 Bad Gateway</title></head>\r\n<body>\r\n<center><h1>502 Bad Gateway</h1></center>\r\n<hr><center>nginx/1.29.8</center>\r\n</body>\r\n</html>\r\n"

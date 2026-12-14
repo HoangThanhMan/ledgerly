@@ -1,0 +1,144 @@
+{
+  "run": {
+    "seconds": 59.999,
+    "requests": 18001,
+    "allowed": 12401,
+    "refused": 5600,
+    "other_statuses": 0,
+    "allowed_per_second": 206.69,
+    "allowed_over_quota": 2.067,
+    "latency_ms": {
+      "all": {
+        "p50": 0.675,
+        "p99": 1.814,
+        "max": 202.627
+      },
+      "200": {
+        "p50": 0.72,
+        "p99": 2.267
+      },
+      "429": {
+        "p50": 0.559,
+        "p99": 0.983
+      }
+    }
+  },
+  "before_pause": {
+    "seconds": 9.788,
+    "requests": 2936,
+    "allowed": 1078,
+    "refused": 1858,
+    "other_statuses": 0,
+    "allowed_per_second": 110.13,
+    "allowed_over_quota": 1.101,
+    "latency_ms": {
+      "all": {
+        "p50": 0.674,
+        "p99": 1.515,
+        "max": 3.02
+      },
+      "200": {
+        "p50": 0.843,
+        "p99": 1.984
+      },
+      "429": {
+        "p50": 0.578,
+        "p99": 1.01
+      }
+    }
+  },
+  "paused": {
+    "seconds": 31.038,
+    "requests": 9313,
+    "allowed": 9313,
+    "refused": 0,
+    "other_statuses": 0,
+    "allowed_per_second": 300.05,
+    "allowed_over_quota": 3.0,
+    "latency_ms": {
+      "all": {
+        "p50": 0.689,
+        "p99": 200.837,
+        "max": 202.627
+      },
+      "200": {
+        "p50": 0.689,
+        "p99": 200.837
+      },
+      "429": {
+        "p50": null,
+        "p99": null
+      }
+    }
+  },
+  "paused_after_2s": {
+    "seconds": 29.038,
+    "requests": 8712,
+    "allowed": 8712,
+    "refused": 0,
+    "other_statuses": 0,
+    "allowed_per_second": 300.02,
+    "allowed_over_quota": 3.0,
+    "latency_ms": {
+      "all": {
+        "p50": 0.691,
+        "p99": 1.408,
+        "max": 201.583
+      },
+      "200": {
+        "p50": 0.691,
+        "p99": 1.408
+      },
+      "429": {
+        "p50": null,
+        "p99": null
+      }
+    }
+  },
+  "after_pause": {
+    "seconds": 19.173,
+    "requests": 5752,
+    "allowed": 2010,
+    "refused": 3742,
+    "other_statuses": 0,
+    "allowed_per_second": 104.84,
+    "allowed_over_quota": 1.048,
+    "latency_ms": {
+      "all": {
+        "p50": 0.641,
+        "p99": 1.347,
+        "max": 2.97
+      },
+      "200": {
+        "p50": 0.804,
+        "p99": 1.484
+      },
+      "429": {
+        "p50": 0.55,
+        "p99": 0.965
+      }
+    }
+  },
+  "api": {
+    "api-1": {
+      "outcome:allowed": 1510.0,
+      "outcome:limited": 2790.0,
+      "reason:timeout": 54.0,
+      "reason:error": 0.0,
+      "reason:circuit_open": 4650.0,
+      "filter_p99_ms_run": 0.279,
+      "filter_p99_ms_until_unpause": 0.311,
+      "filter_max_ms_recent": 201.902
+    },
+    "api-2": {
+      "outcome:allowed": 1488.0,
+      "outcome:limited": 2810.0,
+      "reason:timeout": 55.0,
+      "reason:error": 0.0,
+      "reason:circuit_open": 4647.0,
+      "filter_p99_ms_run": 0.262,
+      "filter_p99_ms_until_unpause": 0.36,
+      "filter_max_ms_recent": 200.577
+    }
+  }
+}

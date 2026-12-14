@@ -1,0 +1,49 @@
+
+
+  █ THRESHOLDS 
+
+    dropped_iterations
+    ✓ 'count==0' count=0
+
+    http_req_duration{phase:measure,status:200}
+    ✓ 'max>=0' max=12.63ms
+
+    http_req_duration{phase:measure,status:429}
+    ✓ 'max>=0' max=1.86ms
+
+    http_req_failed{phase:measure}
+    ✓ 'rate<0.001' rate=0.00%
+
+    http_reqs{phase:measure,status:200}
+    ✓ 'count>=0' count=12198
+
+    http_reqs{phase:measure,status:429}
+    ✓ 'count>=0' count=5803
+
+
+  █ TOTAL RESULTS 
+
+    HTTP
+    http_req_duration................: avg=676.78µs min=275.8µs  med=643.32µs p(90)=912.21µs p(95)=1ms      p(99)=1.26ms   max=56.54ms
+      { expected_response:true }.....: avg=673.33µs min=275.8µs  med=643.28µs p(90)=911.88µs p(95)=1ms      p(99)=1.26ms   max=52.84ms
+      { phase:measure,status:200 }...: avg=752.95µs min=450.14µs med=710.54µs p(90)=958.91µs p(95)=1.04ms   p(99)=1.42ms   max=12.63ms
+      { phase:measure,status:429 }...: avg=496.65µs min=275.8µs  med=476.25µs p(90)=648.18µs p(95)=700.22µs p(99)=810.09µs max=1.86ms 
+    http_req_failed..................: 0.01%  3 out of 18006
+      { phase:measure }..............: 0.00%  0 out of 18001
+    http_reqs........................: 18006  299.491253/s
+      { phase:measure,status:200 }...: 12198  202.88761/s
+      { phase:measure,status:429 }...: 5803   96.520479/s
+
+    EXECUTION
+    dropped_iterations...............: 0      0/s
+    iteration_duration...............: avg=715.4µs  min=316.66µs med=685.29µs p(90)=958.67µs p(95)=1.04ms   p(99)=1.32ms   max=12.66ms
+    iterations.......................: 18001  299.408089/s
+    vus..............................: 1      min=0          max=1  
+    vus_max..........................: 100    min=100        max=100
+
+    NETWORK
+    data_received....................: 11 MB  179 kB/s
+    data_sent........................: 3.1 MB 51 kB/s
+
+
+

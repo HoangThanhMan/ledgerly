@@ -1,0 +1,46 @@
+{
+  "run": {
+    "seconds": 59.999,
+    "requests": 18001,
+    "allowed": 12198,
+    "refused": 5803,
+    "other_statuses": 0,
+    "allowed_per_second": 203.31,
+    "allowed_over_quota": 2.033,
+    "latency_ms": {
+      "all": {
+        "p50": 0.645,
+        "p99": 1.251,
+        "max": 13.8
+      },
+      "200": {
+        "p50": 0.713,
+        "p99": 1.4
+      },
+      "429": {
+        "p50": 0.478,
+        "p99": 0.831
+      }
+    }
+  },
+  "api": {
+    "api-1": {
+      "outcome:allowed": 6101.0,
+      "outcome:limited": 2900.0,
+      "reason:timeout": 0.0,
+      "reason:error": 0.0,
+      "reason:circuit_open": 0.0,
+      "filter_p99_ms_run": 0.016,
+      "filter_max_ms_recent": 0.288
+    },
+    "api-2": {
+      "outcome:allowed": 6100.0,
+      "outcome:limited": 2903.0,
+      "reason:timeout": 0.0,
+      "reason:error": 0.0,
+      "reason:circuit_open": 0.0,
+      "filter_p99_ms_run": 0.01,
+      "filter_max_ms_recent": 0.349
+    }
+  }
+}
