@@ -41,4 +41,7 @@ RUN java -XX:AOTCacheOutput=app.aot -Dspring.context.exit=onRefresh -Dspring.pro
         -jar application.jar \
     && rm -f app.aot.config
 USER app
-ENTRYPOINT ["java", "-XX:AOTCache=app.aot", "-jar", "application.jar"]
+# The cache holds objects for the heap (about 6 MB), which the JVM copies into the old generation as it starts. In a
+# small container it picks the serial collector with an initial heap of 1/64 of the memory, 8 MB in 512 MB, whose old
+# generation is too small for them, and then it refuses to start at all. 64 MB leaves room for the cache to grow.
+ENTRYPOINT ["java", "-XX:AOTCache=app.aot", "-Xms64m", "-jar", "application.jar"]
