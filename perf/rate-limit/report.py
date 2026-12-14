@@ -4,6 +4,7 @@
     python3 perf/rate-limit/report.py perf/results/<name> [perf/results/<name> ...]
 """
 
+import gzip
 import json
 import sys
 from pathlib import Path
@@ -41,13 +42,13 @@ def main(directories):
                   f"| {fmt(result['api']['api-1']['filter_p99_ms_run'], 3)} / "
                   f"{fmt(result['api']['api-2']['filter_p99_ms_run'], 3)} | {bypassed:.0f} |")
             if "paused" in result:
-                pauses.append((f"{directory.name}/{run.name}", result))
+                pauses.append((f"{directory.name}/{run.name}", result, run))
     if not pauses:
         return
     print()
     print("| Run | Phase | Seconds | Let through/s | 429 | p50 all (ms) | p99 all (ms) | max all (ms) |")
     print("|---|---|---|---|---|---|---|---|")
-    for name, result in pauses:
+    for name, result, _ in pauses:
         for phase in ("before_pause", "paused", "paused_after_2s", "after_pause"):
             p = result[phase]
             print(f"| {name} | {phase} | {fmt(p['seconds'], 1)} | {fmt(p['allowed_per_second'], 1)} | {p['refused']} "
@@ -56,11 +57,28 @@ def main(directories):
     print()
     print("| Run | api | Filter p99 until unpause (ms) | timeout | error | circuit_open |")
     print("|---|---|---|---|---|---|")
-    for name, result in pauses:
+    for name, result, _ in pauses:
         for api, values in result["api"].items():
             print(f"| {name} | {api} | {fmt(values.get('filter_p99_ms_until_unpause'), 3)} "
                   f"| {fmt(values['reason:timeout'], 0)} | {fmt(values['reason:error'], 0)} "
                   f"| {fmt(values['reason:circuit_open'], 0)} |")
+    print()
+    print("Requests that took 100 ms or more while Redis was paused, by second since the pause:")
+    print()
+    print("| Run | All | In the first 2 s | Later, at second |")
+    print("|---|---|---|---|")
+    for name, _, run in pauses:
+        print(f"| {name} | {slow_requests(run)} |")
+
+
+def slow_requests(run):
+    """Counts the requests of 100 ms or more after the pause, from requests.csv.gz and pause.json."""
+    paused_at = json.loads((run / "pause.json").read_text())["paused_at"]
+    with gzip.open(run / "requests.csv.gz", "rt") as lines:
+        next(lines)
+        slow = [float(t) - paused_at for t, _, ms in (line.strip().split(",") for line in lines) if float(ms) >= 100]
+    later = sorted({round(second) for second in slow if second >= 2})
+    return f"{len(slow)} | {sum(1 for second in slow if second < 2)} | {', '.join(map(str, later))}"
 
 
 if __name__ == "__main__":
