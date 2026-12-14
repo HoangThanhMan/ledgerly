@@ -8,6 +8,7 @@
 # - nothing is published on the server's public interfaces: Cloudflare Tunnel connects out to Cloudflare and
 #   forwards the requests to nginx, and nginx listens on 127.0.0.1 only, for checks over SSH;
 # - nginx limits requests per client and serves only the health endpoint of the actuator;
+# - Redis, which holds the rate limits of merchants and users, needs a password;
 # - every service restarts after a crash or a reboot, has a memory limit, and keeps its logs small.
 # The assistant and the observability stack are not part of the demo.
 
@@ -34,6 +35,18 @@ services:
       KAFKA_HEAP_OPTS: -Xms256m -Xmx256m
     mem_limit: 640m
 
+  # Not published, and with a password all the same: anything on the compose network could otherwise empty the
+  # buckets. The password comes from the environment, so it is not part of the command line in the compose file.
+  redis:
+    <<: *restart
+    command: ["sh", "-c", "exec redis-server --save '' --appendonly no --maxmemory 48mb --maxmemory-policy volatile-ttl --requirepass \"$$REDIS_PASSWORD\""]
+    environment:
+      REDIS_PASSWORD: ${REDIS_PASSWORD:?set REDIS_PASSWORD in .env}
+      # redis-cli of the health check reads the password from here.
+      REDISCLI_AUTH: ${REDIS_PASSWORD}
+    ports: !reset []
+    mem_limit: 64m
+
   api:
     <<: *restart
     build: !reset null
@@ -43,6 +56,8 @@ services:
       SPRING_FLYWAY_PASSWORD: ${POSTGRES_PASSWORD}
       SPRING_DATASOURCE_PASSWORD: ${LEDGERLY_DB_APP_PASSWORD:?set LEDGERLY_DB_APP_PASSWORD in .env}
       LEDGERLY_SECURITY_JWT_SECRET: ${LEDGERLY_SECURITY_JWT_SECRET:?set LEDGERLY_SECURITY_JWT_SECRET in .env}
+      # Only the api instances use it; a worker never connects to Redis.
+      LEDGERLY_RATELIMIT_REDIS_PASSWORD: ${REDIS_PASSWORD:?set REDIS_PASSWORD in .env}
       # Visitors use HTTPS, which ends at Cloudflare. nginx says so in X-Forwarded-Proto, and with this the links the
       # application builds, such as the server URL in the OpenAPI document that Swagger UI calls, use https too.
       SERVER_FORWARD_HEADERS_STRATEGY: framework
