@@ -1,0 +1,14 @@
+# The rate limit experiment: two api instances behind nginx, one merchant on the FREE plan, whose quota is set here to 100 requests
+# a second with bursts of up to 100. RATELIMIT_STORE chooses where the buckets are kept: redis (shared) or memory (each
+# instance its own). Used by perf/run-rate-limit.sh together with compose.yaml.
+services:
+  api:
+    environment:
+      LEDGERLY_RATELIMIT_STORE: ${RATELIMIT_STORE:-redis}
+      LEDGERLY_RATELIMIT_PLANS_FREE_LIMIT: "100"
+      LEDGERLY_RATELIMIT_PLANS_FREE_PER: 1s
+      LEDGERLY_RATELIMIT_PLANS_FREE_BURST: "100"
+      # The user who sets the merchant up sends a handful of requests: keep the user quota out of the way.
+      LEDGERLY_RATELIMIT_USERS_LIMIT: "1000"
+      LEDGERLY_RATELIMIT_USERS_PER: 1s
+      LEDGERLY_RATELIMIT_USERS_BURST: "1000"
