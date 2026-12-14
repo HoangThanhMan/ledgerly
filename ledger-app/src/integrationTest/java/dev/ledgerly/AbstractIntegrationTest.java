@@ -24,6 +24,9 @@ import org.springframework.context.annotation.Import;
  * <p>Passwords are hashed with the cheapest BCrypt cost: tests sign up hundreds of users, and at the production cost
  * hashing alone would take tens of seconds.
  *
+ * <p>The rate limits are on, in the Redis of {@link TestcontainersConfiguration}, but too high to refuse anything:
+ * tests send hundreds of requests as one user. The tests of the limits set their own.
+ *
  * <p>Never close a context during the run, so no {@code @DirtiesContext}: when a context closes, Spring Boot stops
  * the containers it holds as beans, and those are the containers every other context is still connected to.
  */
@@ -33,7 +36,13 @@ import org.springframework.context.annotation.Import;
             "ledgerly.outbox.relay.enabled=false",
             "ledgerly.payments.jobs.enabled=false",
             "spring.kafka.listener.auto-startup=false",
-            "ledgerly.security.password.bcrypt-strength=4"
+            "ledgerly.security.password.bcrypt-strength=4",
+            "ledgerly.ratelimit.users.limit=1000000",
+            "ledgerly.ratelimit.users.burst=1000000",
+            "ledgerly.ratelimit.plans.free.limit=1000000",
+            "ledgerly.ratelimit.plans.free.burst=1000000",
+            "ledgerly.ratelimit.plans.pro.limit=1000000",
+            "ledgerly.ratelimit.plans.pro.burst=1000000"
         })
 @AutoConfigureRestTestClient
 @Import(TestcontainersConfiguration.class)

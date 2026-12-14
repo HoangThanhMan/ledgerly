@@ -19,6 +19,8 @@ jqwik = "1.10.2"
 datasource-micrometer = "2.3.0"
 # OpenAPI document and Swagger UI. Not managed by the Spring Boot BOM.
 springdoc = "3.1.1"
+# Circuit breaker in front of Redis. Not managed by the Spring Boot BOM.
+resilience4j = "2.4.0"
 # Annotations the PostgreSQL driver's classes carry, needed only to compile against it. The driver's own version.
 checker-qual = "3.55.1"
 
@@ -55,6 +57,10 @@ opentelemetry-sdk-testing = { module = "io.opentelemetry:opentelemetry-sdk-testi
 flyway-database-postgresql = { module = "org.flywaydb:flyway-database-postgresql" }
 postgresql = { module = "org.postgresql:postgresql" }
 checker-qual = { module = "org.checkerframework:checker-qual", version.ref = "checker-qual" }
+
+# Redis, for the request rate limits
+lettuce-core = { module = "io.lettuce:lettuce-core" }
+resilience4j-circuitbreaker = { module = "io.github.resilience4j:resilience4j-circuitbreaker", version.ref = "resilience4j" }
 
 # Test
 spring-boot-starter-actuator-test = { module = "org.springframework.boot:spring-boot-starter-actuator-test" }

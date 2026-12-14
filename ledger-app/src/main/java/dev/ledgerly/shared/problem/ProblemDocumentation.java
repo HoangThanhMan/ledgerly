@@ -31,6 +31,9 @@ import org.springframework.web.method.HandlerMethod;
  * <p>Every operation gets the two problems any request can run into. The others come from the handler's
  * {@link ProblemResponses}. Problems that share a status become one response with one example each, since OpenAPI
  * allows a single response per status.
+ *
+ * <p>The 429 of the rate limits is a shared response under {@code components}, named by its slug: it applies to
+ * every operation that needs authentication, and the operations refer to it where their security is documented.
  */
 @Component
 class ProblemDocumentation implements OperationCustomizer, GlobalOpenApiCustomizer {
@@ -43,11 +46,13 @@ class ProblemDocumentation implements OperationCustomizer, GlobalOpenApiCustomiz
 
     /** Problems that tell the client when to try again. */
     private static final Set<ProblemType> WITH_RETRY_AFTER =
-            EnumSet.of(ProblemType.IDEMPOTENCY_IN_PROGRESS, ProblemType.OVERLOADED);
+            EnumSet.of(ProblemType.IDEMPOTENCY_IN_PROGRESS, ProblemType.OVERLOADED, ProblemType.RATE_LIMITED);
 
     @Override
     public void customise(OpenAPI openApi) {
-        openApi.getComponents().addSchemas(PROBLEM_SCHEMA, problemSchema());
+        openApi.getComponents()
+                .addSchemas(PROBLEM_SCHEMA, problemSchema())
+                .addResponses(ProblemType.RATE_LIMITED.slug(), response(List.of(ProblemType.RATE_LIMITED)));
     }
 
     @Override

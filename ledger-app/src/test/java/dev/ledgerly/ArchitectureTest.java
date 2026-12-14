@@ -50,6 +50,7 @@ class ArchitectureTest {
             "identity", Set.of("shared", "ledger"),
             "ledger", Set.of("shared"),
             "idempotency", Set.of("shared"),
+            "ratelimit", Set.of("shared", "identity"),
             "outbox", Set.of("shared", "contracts"),
             "notifications", Set.of("shared", "contracts"),
             "payments", Set.of("shared", "identity", "ledger", "idempotency"),
