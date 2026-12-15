@@ -1,0 +1,11 @@
+{
+  "ledger_cpu_avg": 0.03058497841901272,
+  "ledger_cpu_max": 0.03333544986983301,
+  "server_p99_ms": 23.724703750000256,
+  "sql_p99_ms": 0.9919506139219721,
+  "lock_wait_p99_ms": 0.9958180026281208,
+  "hikari_pending_max": 0,
+  "hikari_active_max": 2,
+  "outbox_pending_max": 62,
+  "outbox_oldest_age_max_ms": 215
+}

@@ -1,0 +1,13 @@
+k6 exit code: 0
+outbox pending after the run: 0.0
+transfers in ledger: 205300
+outbox events: 205300 unpublished: 0
+notifications: 205300 (waited 0 s for the consumer)
+duplicates counted by consumer: 0.0
+invariants.sql violating rows: 0
+invariants-events.sql violating rows: 0
+ledger database size: 420 MB
+memory stall during k6: 75 ms
+cpu stall during k6: 5542 ms
+io stall during k6: 5730 ms
+swap used before and after: 2150 MB, 2279 MB
