@@ -4,9 +4,11 @@
 #
 #   perf/run-baseline.sh <results-name> [rate] [runs]
 #
-# Expects to be started from the repository root with everything already running: PostgreSQL, Kafka and the
-# LGTM container (compose profile "observability"), ledger-app on :8080 and notification-consumer on :8082,
-# both with SPRING_PROFILES_ACTIVE=observability and the "metrics" actuator endpoint exposed.
+# Expects to be started from the repository root with everything already running: PostgreSQL, Kafka, Redis and the
+# LGTM container (compose profile "observability"), and the application jar twice, both with
+# SPRING_PROFILES_ACTIVE=observability: LEDGERLY_ROLES=api on :8080, and LEDGERLY_ROLES=worker on :8082 exporting
+# under the service name ledger-worker, so that the server metrics below are the api's alone. The api needs the
+# user quota raised (see perf/k6/transfer-constant-rate.js).
 #
 # Environment: COMPOSE_PROJECT (ledgerly), K6_IMAGE (grafana/k6:2.3.0), WORK (build/k6-raw, holds the raw k6
 # output, about 15 MB per run, deleted run by run), WARMUP (1m), DURATION (5m), WALLETS (1000), FIRST_RUN (1,
@@ -87,7 +89,7 @@ for run in $(seq "$FIRST_RUN" "$((FIRST_RUN + RUNS - 1))"); do
   done
   consumer_wait=0
   while [ "$consumer_wait" -lt 120 ] \
-    && [ "$(psql_count notification "select count(*) from notifications")" != "$(psql_count ledger "select count(*) from outbox_events")" ]; do
+    && [ "$(psql_count ledger "select count(*) from notifications")" != "$(psql_count ledger "select count(*) from outbox_events")" ]; do
     sleep 2
     consumer_wait=$((consumer_wait + 2))
   done
@@ -98,7 +100,7 @@ for run in $(seq "$FIRST_RUN" "$((FIRST_RUN + RUNS - 1))"); do
     echo "outbox pending after the run: $pending"
     echo "transfers in ledger: $(psql_count ledger "select count(*) from ledger_transactions where type='TRANSFER'")"
     echo "outbox events: $(psql_count ledger "select count(*) from outbox_events") unpublished: $(psql_count ledger "select count(*) from outbox_events where published_at is null")"
-    echo "notifications: $(psql_count notification "select count(*) from notifications") (waited $consumer_wait s for the consumer)"
+    echo "notifications: $(psql_count ledger "select count(*) from notifications") (waited $consumer_wait s for the consumer)"
     echo "duplicates counted by consumer: $(actuator_metric localhost:8082 notification.duplicates 2>/dev/null)"
     echo "invariants.sql violating rows: $(violations scripts/invariants.sql)"
     echo "invariants-events.sql violating rows: $(violations scripts/invariants-events.sql)"

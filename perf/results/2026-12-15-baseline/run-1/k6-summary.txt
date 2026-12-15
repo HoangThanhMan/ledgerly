@@ -1,0 +1,53 @@
+
+
+  █ THRESHOLDS 
+
+    dropped_iterations
+    ✓ 'count==0' count=0
+
+    http_req_duration{phase:measure,name:replay}
+    ✓ 'max>=0' max=283.65ms
+
+    http_req_duration{phase:measure,name:transfer}
+    ✓ 'p(95)<150' p(95)=8.54ms
+    ✓ 'p(99)<200' p(99)=30.65ms
+
+    http_req_failed{phase:measure}
+    ✓ 'rate<0.001' rate=0.00%
+
+    http_reqs{phase:measure}
+    ✓ 'count>0' count=90001
+
+
+  █ TOTAL RESULTS 
+
+    checks_total.......: 216004  588.800395/s
+    checks_succeeded...: 100.00% 216004 out of 216004
+    checks_failed......: 0.00%   0 out of 216004
+
+    ✓ status is 201
+    ✓ replay is marked as replayed
+
+    HTTP
+    http_req_duration...................: avg=4.98ms min=547.94µs med=2.67ms   p(90)=5.99ms p(95)=11.6ms  p(99)=55.95ms max=478.82ms
+      { expected_response:true }........: avg=4.98ms min=547.94µs med=2.67ms   p(90)=5.99ms p(95)=11.59ms p(99)=55.91ms max=478.82ms
+      { phase:measure,name:replay }.....: avg=1.61ms min=547.94µs med=734.83µs p(90)=1.14ms p(95)=1.95ms  p(99)=10.98ms max=283.65ms
+      { phase:measure,name:transfer }...: avg=4.28ms min=2.14ms   med=2.62ms   p(90)=4.4ms  p(95)=8.54ms  p(99)=30.65ms max=358.72ms
+    http_req_failed.....................: 0.00%  2 out of 110004
+      { phase:measure }.................: 0.00%  0 out of 90001
+    http_reqs...........................: 110004 299.857404/s
+      { phase:measure }.................: 90001  245.331681/s
+
+    EXECUTION
+    dropped_iterations..................: 0      0/s
+    iteration_duration..................: avg=4.84ms min=602.64µs med=2.76ms   p(90)=5.48ms p(95)=10.03ms p(99)=52.18ms max=479.15ms
+    iterations..........................: 108002 294.400198/s
+    vus.................................: 0      min=0           max=67 
+    vus_max.............................: 400    min=400         max=400
+
+    NETWORK
+    data_received.......................: 73 MB  199 kB/s
+    data_sent...........................: 59 MB  161 kB/s
+
+
+
