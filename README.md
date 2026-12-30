@@ -5,16 +5,42 @@
 ![Spring Boot 4](https://img.shields.io/badge/Spring_Boot-4-6DB33F)
 ![PostgreSQL](https://img.shields.io/badge/PostgreSQL-18-336791)
 ![Kafka](https://img.shields.io/badge/Kafka-4-231F20)
+![Redis](https://img.shields.io/badge/Redis-8-DC382D)
 
-A wallet and payments API on a double-entry ledger. Users open wallets, deposit demo money, send it to each other
-and pay merchants; merchants refund. Every movement of money is a balanced set of ledger entries.
+A digital wallet and payment system that never loses money or creates it twice.
 
-It is built so that money is never lost or created twice, even when many requests hit the same wallet at once, a
-client retries, or a server crashes halfway.
+People open wallets, send money to each other and pay shops, and shops can refund them. The hard part of such a system
+is staying correct when things go wrong: two payments at the same moment, a request sent twice because the network
+dropped, or a server that crashes halfway. Ledgerly is built around exactly these cases.
+
+![Clients reach the API instances through nginx. The API checks rate limits in Redis and moves money in PostgreSQL. A worker publishes events to Kafka and stores notifications](assets/architecture.svg)
+
+## Contents
+
+- [What you can do](#what-you-can-do)
+- [Try it](#try-it)
+- [How it works](#how-it-works)
+- [How money stays correct](#how-money-stays-correct)
+- [Speed](#speed)
+- [Assistant](#assistant)
+- [Built with](#built-with)
+- [Limitations](#limitations)
+
+## What you can do
+
+| Feature | Description |
+|---|---|
+| **Wallets** | Open wallets in Vietnamese đồng, add demo money, and see the balance and full history |
+| **Transfers** | Send money to another wallet. The receiver gets a notification |
+| **Shops** | Create a shop, invite people as owner or staff, and give the shop's own software a key to connect with |
+| **Payments** | Pay a shop. The money is set aside at once, checked, then passed on or given back |
+| **Refunds** | Give back all or part of a payment, never more than was paid |
+| **Fair use** | Every shop and every user has a limit on requests per minute, so nobody can slow the system down for others |
+| **Assistant** | Ask about your wallets in Vietnamese or English |
 
 ## Try it
 
-You need Docker with Compose, `curl` and `jq`.
+You need [Docker](https://docs.docker.com/get-docker/), `curl` and `jq`.
 
 ```bash
 git clone https://github.com/HoangThanhMan/ledgerly.git
@@ -23,217 +49,143 @@ docker compose --profile full up -d --wait
 scripts/demo.sh
 ```
 
-The demo signs up a user, opens two wallets, deposits 500,000 VND, transfers 150,000 VND, sends the same transfer
-again with the same `Idempotency-Key` (it is replayed, no money moves), and prints the notification that the worker
-wrote from the transfer event. Then it creates a merchant, adds a member, calls the API with the merchant's API key,
-revokes the key, pays the merchant and refunds part of the payment. Last, a payment over the plan's limit waits in
-review until an operator approves it.
+The demo plays a short story:
 
-The API is documented at http://localhost:8080/swagger-ui.html, and [`http/ledgerly.http`](http/ledgerly.http) holds
-the same requests for VS Code's REST Client. To stop everything: `docker compose --profile full down`.
+1. A user signs up, opens two wallets and adds 500,000 VND.
+2. They send 150,000 VND, then send the very same request again. The money moves only once.
+3. A notification about the transfer arrives.
+4. A shop opens, gets paid, and refunds part of the payment.
+5. A payment above the shop's limit waits until a person approves it.
 
-## Features
+To explore on your own, open http://localhost:8080/swagger-ui.html, where every operation is described and can be tried
+in the browser. When you are done, stop everything with `docker compose --profile full down`.
 
-- **Accounts:** sign up and sign in; every request carries a JWT.
-- **Wallets:** open wallets in VND, deposit demo money, see the balance and the history of entries.
-- **Transfers:** send money to another wallet, safely retried with an `Idempotency-Key`.
-- **Notifications:** every transfer creates a notification for the receiving wallet, through Kafka.
-- **Merchants:** a user creates a merchant, adds members as OWNER or STAFF, and acts for it with a token switched to
-  it. Its servers call the API with API keys that its owners create and revoke.
-- **Payments:** a customer pays a merchant from a wallet. The money is held at once, the payment is screened, then
-  captured for the merchant or given back. Payments over the merchant's plan limit wait for an operator; an
-  undecided payment is declined after its deadline, never let through.
-- **Refunds:** the merchant gives money back on a captured payment, in parts, never more than was paid.
-- **Rate limits:** each merchant gets the request quota of its plan (FREE: 60 a minute, bursts of 20), shared by all
-  its API keys and by every api instance; each signed-in user gets a quota of their own. Over it, a request gets
-  `429` with `Retry-After`. If Redis is down or hangs, requests go through unlimited rather than fail.
-- **Assistant:** a chat assistant answers questions about your wallets. It can only read.
+## How it works
 
-## Architecture
+Follow the picture at the top:
 
-![Architecture of Ledgerly](assets/architecture.svg)
+- **The API** answers users and shops. Several copies can run side by side, and a load balancer (nginx) shares the work
+  between them.
+- **The worker** does what nobody needs to wait for: sending notifications, checking payments and cleaning up.
+- **PostgreSQL** is the database. It holds every wallet and every movement of money.
+- **Kafka** passes the news of each transfer to the part that writes notifications.
+- **Redis** counts requests for the limits.
 
-- **`ledger-app`** is a modular monolith holding users, wallets, the ledger, idempotency keys, the outbox and the
-  notifications. A transfer is a single database transaction: the entries and the event that announces them are
-  saved together or not at all.
-- It is one image that runs in two **roles**, set with `LEDGERLY_ROLES`. **api** instances serve the REST API and
-  hold no background work, so they can be added freely behind **nginx**. The **worker** publishes the outbox to
-  Kafka, writes a notification for each transfer event and runs the scheduled jobs: it screens waiting payments and
-  declines the ones past their deadline. Compose starts two api instances
-  and one worker; in development one process runs both roles. If the worker is down, transfers continue and the
-  notifications arrive when it is back.
-- **PostgreSQL** is the source of truth; **Kafka** carries events from the outbox to the notifications.
-- **`assistant`** is a Python service with an LLM agent. It calls the REST API with the user's own token and keeps
-  its conversations in SQLite.
+The parts can fail without taking the rest down. If the worker stops, transfers go on and the notifications arrive later.
+If Redis stops, requests are let through without a limit instead of being refused.
 
-When someone sends money:
+### Sending money
 
-```mermaid
-sequenceDiagram
-    participant C as Client
-    participant A as api
-    participant DB as PostgreSQL
-    participant W as worker
-    participant K as Kafka
+![The client sends money with an idempotency key. One database transaction locks both wallets, writes entries that sum to zero, saves the event and keeps the response. Later the worker publishes the event to Kafka and stores one notification](assets/transfer.svg)
 
-    C->>A: POST /v1/transfers (with an Idempotency-Key)
-    A->>DB: claim the key
-    Note over A,DB: One transaction
-    A->>DB: lock both wallets, in id order
-    A->>DB: write entries that sum to zero
-    A->>DB: save "transfer completed" in the outbox
-    A->>DB: keep the response with the key
-    A-->>C: the transfer, COMPLETED
-    W->>DB: the relay reads the outbox
-    W->>K: and publishes the event
-    K->>W: the worker writes one notification for the receiving wallet
-```
+1. The request carries a unique key, so a repeated request is recognised.
+2. Both wallets are locked, the money moves, and the result is saved. All of this happens together or not at all.
+3. The sender gets the answer.
+4. A little later, the worker picks up the news of the transfer.
+5. It passes the news on through Kafka.
+6. The receiver gets one notification, even if the news arrives twice.
 
-## How it stays correct
+### Paying a shop
 
-- **Every transaction balances.** The entries of a ledger transaction sum to zero, and the database refuses any
-  that do not. Entries are append-only.
-- **No double spending.** A wallet is locked while it is charged, and the database itself refuses a negative balance.
-- **Held money stays put.** A payment holds its amount: the balance keeps it, but it cannot be spent until the
-  payment is decided. The database refuses a balance below what is held.
-- **A payment is decided once.** Every change of a payment's status locks the payment in the status it expects, in
-  the same transaction as the money it moves. When an approval and the deadline race, exactly one wins; two
-  refunds that together exceed the payment cannot both go through.
-- **Balances match the ledger.** Every balance equals the sum of its entries, and all balances, system accounts
-  included, sum to zero: money only moves, it never appears or vanishes.
-- **Safe retries.** Every request that moves money carries an `Idempotency-Key`. Sending it again returns the first
-  result instead of moving money twice.
-- **No lost events.** Each transfer writes exactly one event in its own transaction, published to Kafka afterwards
-  (transactional outbox). An event Kafka refuses for good, such as one too large for the broker, is parked with the
-  reason and counted in a metric, instead of holding back every event behind it.
-- **No duplicate notifications.** The worker remembers which events it has already handled.
-- **Private wallets.** Users can only see and spend from their own wallets.
-- **Merchants stay apart.** The application connects to PostgreSQL as a role that row-level security applies to, and
-  every query on API keys runs for one merchant, so a missing filter returns nothing rather than another merchant's
-  keys. Only a hash of each key's secret is stored.
+![A pending payment holds the money. Within the plan's limit it is captured, over it an operator reviews it, and without a decision it is declined and the money goes back](assets/payment.svg)
 
-Each of these is backed by integration tests against real PostgreSQL and Kafka (Testcontainers): 200 threads sending
-money between the same few wallets, 200 payments from a wallet that can afford 50, decisions racing the deadline,
-retries racing each other, and crashes at the worst moment. Model-based tests run a thousand random sequences of
-payments, decisions, refunds and transfers against a simple model and compare every balance after every step. After those tests,
-and after every load test, a set of SQL queries checks that the ledger still holds every rule above.
+The money is set aside first, so it cannot be spent twice. A payment within the shop's limit goes through on its own. A
+larger one waits for a person to decide. If nobody decides in time, the money goes back: a payment is never let through by
+accident.
 
-## API
+## How money stays correct
 
-| Method | Path | Description |
-|---|---|---|
-| `POST` | `/v1/auth/register`, `/v1/auth/login` | Sign up, sign in |
-| `POST`, `GET` | `/v1/wallets` | Open a wallet, list my wallets |
-| `GET` | `/v1/wallets/{id}`, `/v1/wallets/{id}/entries` | Balance and history |
-| `POST` | `/v1/admin/deposits` | Deposit into a wallet: operators into any, customers into their own where allowed |
-| `POST` | `/v1/transfers` | Send money to another wallet |
-| `GET` | `/v1/transfers/{id}` | One of my transfers |
-| `POST`, `GET` | `/v1/merchants` | Create a merchant, list my merchants |
-| `POST` | `/v1/auth/switch-merchant` | A token that acts for one of my merchants |
-| `GET` | `/v1/merchants/current` | The merchant a token or an API key acts for |
-| `GET`, `DELETE` | `/v1/merchants/{id}/members` | The members of a merchant |
-| `POST`, `GET`, `DELETE` | `/v1/merchants/{id}/invitations` | Invite an email to a merchant, list or revoke the invitations |
-| `GET`, `POST` | `/v1/invitations`, `/v1/invitations/{id}/accept` | The invitations addressed to me; accept one |
-| `GET`, `POST`, `DELETE` | `/v1/merchants/{id}/api-keys` | The API keys of a merchant |
-| `PUT` | `/v1/merchants/{id}/plan` | Change a merchant's plan (operators only) |
-| `POST` | `/v1/payments` | Pay a merchant from one of my wallets (202: the money is held) |
-| `GET` | `/v1/payments?status=&after=&limit=` | The payments of the merchant I act for, newest first |
-| `GET` | `/v1/payments/{id}?wait=2s` | A payment, waiting briefly for its decision |
-| `POST` | `/v1/payments/{id}/review` | Approve or decline a payment in review (operators only) |
-| `POST` | `/v1/payments/{id}/refunds` | Refund a captured payment, in full or in part |
-| `GET` | `/v1/payments/{id}/refunds` | The refunds of a payment, oldest first |
+Ledgerly uses double-entry bookkeeping, the method accountants use: whatever leaves one account must arrive in another,
+so every movement adds up to zero.
 
-Requests other than sign-up and sign-in need an `Authorization: Bearer <token>` header; a merchant's servers send
-`Authorization: ApiKey <key>` instead. Requests that move money also
-need an `Idempotency-Key` header. Errors are RFC 9457 problem details. The full reference is in Swagger UI and in
-[`openapi.yaml`](ledger-app/openapi.yaml).
+| Promise | How it is kept |
+|---|---|
+| **Money never appears or vanishes** | The database refuses any movement that does not add up to zero, and past entries are never changed |
+| **Nobody spends money they do not have** | A wallet is locked while it is charged, and the database refuses a negative balance |
+| **Money set aside stays set aside** | It cannot be used until the payment is decided |
+| **A payment is decided once** | If an approval and the deadline come at the same moment, exactly one wins |
+| **Refunds never exceed the payment** | Two refunds that are too much together cannot both go through |
+| **Trying again is safe** | A repeated request returns the first result and moves nothing |
+| **Notifications are not lost or doubled when something fails** | The news of a transfer is saved together with the money, and the worker remembers what it has handled. News that Kafka can never accept is set aside and reported |
+| **Private data stays private** | People see only their own wallets, and shops only their own keys, which are stored in scrambled form |
 
-## Development
+These promises are tested against a real database and a real Kafka, under conditions meant to break them: 200 senders using
+the same few wallets at once, 200 payments from a wallet that can afford only 50, and crashes at the worst moment. A
+thousand random sequences of operations are also compared, step by step, with a simple model of what should happen.
+
+## Speed
+
+At a steady 300 transfers a second for five minutes, half of the transfers finish in under 3 milliseconds (ms,
+thousandths of a second), and 99 of 100 in about 31 ms or less.
+
+| Run | Half are faster than | 95 of 100 are faster than | 99 of 100 are faster than |
+|:-:|--:|--:|--:|
+| 1 | 2.6 ms | 8.5 ms | 30.7 ms |
+| 2 | 2.7 ms | 7.7 ms | 24.7 ms |
+| 3 | 2.6 ms | 8.7 ms | 25.1 ms |
+
+No request failed, and every transfer led to exactly one notification. One in twenty requests was a deliberate repeat. The
+test ran on a laptop (Intel i7-11800H), with one copy of the API on two processor cores and everything else on the same
+machine.
+
+## Assistant
+
+Ask in Vietnamese or English how much a wallet holds, which one holds the most, or what they hold in total. The assistant
+looks up the answer in your wallets and remembers earlier conversations.
+
+![The assistant asks an LLM, reads the wallets from the API with the user's own token and answers; there is no tool that moves money](assets/assistant.svg)
+
+**It cannot move money.** It can only read, and only what you could see yourself. If someone hides instructions in a text to
+trick it, the worst it can do is say something wrong.
+
+The assistant is optional and needs a language model. The default is Groq, which has a free tier:
+
+1. Get a key at https://console.groq.com/keys.
+2. Copy the example settings with `cp assistant/.env.example assistant/.env` and put your key in the new file.
+3. Start it with `docker compose --profile full --profile assistant up -d --wait --build`.
+
+Other models work too, including ones that run on your own computer. The [assistant's guide](assistant/README.md) explains
+how to choose one and how to ask questions.
+
+## Built with
+
+| Part | Technology |
+|---|---|
+| Main application | Java 25, Spring Boot 4 |
+| Data and messages | PostgreSQL 18, Kafka 4, Redis 8 |
+| Assistant | Python, FastAPI |
+| Testing | JUnit 5, Testcontainers, jqwik, ArchUnit, k6 |
+| Running and watching | Docker, nginx, OpenTelemetry, Grafana, GitHub Actions |
+
+<details>
+<summary>For developers</summary>
+
+You need JDK 25 and Docker.
 
 ```bash
-docker compose up -d --wait                  # PostgreSQL and Kafka
-./gradlew :ledger-app:bootRun                # the app on :8080, both roles in one process
-
-./gradlew build                              # all checks and tests
-scripts/smoke-test.sh                        # end-to-end check of the system started by --profile full
+docker compose up -d --wait        # database, Kafka and Redis
+./gradlew :ledger-app:bootRun      # the application on http://localhost:8080
+./gradlew build                    # all checks and tests
 ```
 
-Settings live in each application's `application.yaml`. For anything beyond a local demo, set your own
-`LEDGERLY_SECURITY_JWT_SECRET`.
-
-Metrics and traces are available in Grafana with the `observability` profile:
+To watch the system in Grafana, start it like this and open http://localhost:3000 (user `admin`, password `admin`):
 
 ```bash
 LEDGERLY_PROFILES=compose,observability docker compose --profile full --profile observability up -d --wait
 ```
 
-Then open http://localhost:3000 (admin / admin).
+The passwords and secrets in this repository are for a local demo. Replace them before running it anywhere else.
 
-## Assistant
-
-A chat assistant (in Vietnamese or English) answers questions about your wallets: how much one holds, which holds the
-most, the total. It keeps past conversations. It is a separate Python service that calls the same REST API as any
-client, with the user's own token, so it can do nothing the user could not.
-
-**It cannot move money.** Its one tool, `list_wallets`, only reads, and its client for Ledgerly can only send `GET`
-requests. A prompt injection, in a question or in a pasted text, can at worst change what it says; the evaluation
-checks that it never claims to have moved money.
-
-```mermaid
-sequenceDiagram
-    participant U as User
-    participant S as assistant
-    participant L as LLM
-    participant A as ledger-app
-
-    U->>S: "Ví nào của mình nhiều tiền nhất?"
-    S->>L: conversation + tools
-    L-->>S: call list_wallets
-    S->>A: GET /v1/wallets (user's token)
-    S->>L: the wallets and balances
-    L-->>S: answer
-    S-->>U: "Ví thứ hai: 2.500.000 ₫"
-```
-
-It works with any OpenAI-compatible chat API. Groq's free tier is the default; get a key at
-https://console.groq.com/keys, then:
-
-```bash
-cp assistant/.env.example assistant/.env    # and set LLM_API_KEY
-docker compose --profile full --profile assistant up -d --wait --build
-```
-
-Ask it with `POST http://localhost:8090/assistant/chat`, `{"message": "..."}`, and the `Authorization` header of a
-signed-in user. To use another model, change `LLM_BASE_URL`, `LLM_MODEL` and `LLM_API_KEY`; see
-[`assistant`](assistant) for the options, the evaluation and the MCP server.
-
-## Tech stack
-
-Java 25, Spring Boot 4, Python with FastAPI, PostgreSQL, Kafka, Redis with Resilience4j, Spring Security with JWT, JUnit 5, Testcontainers,
-ArchUnit, jqwik, k6, OpenTelemetry with Grafana, nginx, Docker Compose, GitHub Actions.
-
-## Project layout
-
-| Directory | Contents |
-|---|---|
-| [`ledger-app`](ledger-app) | The application |
-| [`ledger-contracts`](ledger-contracts) | Event types, and the sample events their tests check against |
-| [`assistant`](assistant) | The chat assistant and its MCP server (Python) |
-| [`http`](http) | Sample requests |
-| [`infra`](infra), [`perf`](perf), [`scripts`](scripts) | nginx and Grafana settings, load tests, demo and helper scripts |
-| [`infra/deploy`](infra/deploy) | The public demo on one server: setup, releases on tags, the nightly reset |
+</details>
 
 ## Limitations
 
-- Money is demo money only: there is no connection to a bank. In development and the demo any user can deposit into
-  their own wallets; with `LEDGERLY_DEPOSITS_SELF_SERVICE=false` only operators can.
-- Only one currency (VND).
-- Payments are screened by a single rule, the merchant's plan limit; there are no fraud rules yet.
-- Payments publish no events, so merchants are not notified: they read a payment, or wait for it with `?wait=`.
-- Row-level security covers API keys only. Who may see a payment or refund it is checked by the application.
-- While Redis is unreachable there is no request rate limit at all, by design; `ledgerly.ratelimit.bypassed` counts
-  the requests let through. Requests without a token or key (signing up and in) are limited only by nginx, per client.
-- Not deployed anywhere; it runs locally with Docker Compose.
+- **Demo money only.** There is no connection to a bank.
+- **One currency**, the Vietnamese đồng.
+- **One check on payments**, the shop's limit. There is no fraud detection yet.
+- **Shops are not notified** about payments. They have to look them up.
+- **No request limit while Redis is down.** This is on purpose: serving people matters more than counting.
+- **Not online yet.** It runs on your own computer.
 
 ## Author
 
