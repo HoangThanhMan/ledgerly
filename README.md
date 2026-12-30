@@ -106,7 +106,7 @@ so every movement adds up to zero.
 | **A payment is decided once** | If an approval and the deadline come at the same moment, exactly one wins |
 | **Refunds never exceed the payment** | Two refunds that are too much together cannot both go through |
 | **Trying again is safe** | A repeated request returns the first result and moves nothing |
-| **No notification is lost or doubled** | The news of a transfer is saved together with the money, and the worker remembers what it has handled |
+| **Notifications are not lost or doubled when something fails** | The news of a transfer is saved together with the money, and the worker remembers what it has handled. News that Kafka can never accept is set aside and reported |
 | **Private data stays private** | People see only their own wallets, and shops only their own keys, which are stored in scrambled form |
 
 These promises are tested against a real database and a real Kafka, under conditions meant to break them: 200 senders using
